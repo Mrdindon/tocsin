@@ -39,6 +39,7 @@ struct MainView: View {
         })
         .onAppear {
             state.openMainWindow = { openWindow(id: "main") }
+            state.enterForeground()
             if state.demo, Demo.show.hasPrefix("settings") { openSettings() }
         }
         .onChange(of: state.selection) { _, selection in
@@ -283,6 +284,9 @@ struct MessageContextMenu: View {
                 Button(L("Copy Link", "Copier le lien")) { state.copy(link.url.absoluteString) }
             }
             Button(L("Copy Text", "Copier le texte")) { state.copy(MessageText.plainText(first)) }
+            if let raw = state.store.rawJSON(id: first.id) {
+                Button(L("Copy Raw Data (JSON)", "Copier les données brutes (JSON)")) { state.copy(raw) }
+            }
             Divider()
         }
         if !editable.isEmpty {

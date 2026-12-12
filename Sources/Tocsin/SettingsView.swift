@@ -52,6 +52,12 @@ private struct GeneralSettings: View {
                         }
                     }
                 Toggle(L("Show icon in the menu bar", "Afficher l'icône dans la barre des menus"), isOn: $state.settings.showMenuBarExtra)
+                Toggle(L("Reduce to the menu bar when the window is closed or minimized", "Réduire dans la barre des menus quand la fenêtre est fermée ou réduite"),
+                       isOn: $state.settings.reduceToMenuBar)
+                    .disabled(!state.settings.showMenuBarExtra)
+                Text(L("Tocsin leaves the Dock and keeps receiving notifications; click the bell in the menu bar to bring it back. ⇧⌘M reduces at any time.",
+                       "Tocsin quitte le Dock et continue de recevoir les notifications ; cliquez sur la cloche de la barre des menus pour le retrouver. ⇧⌘M réduit à tout moment."))
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle(L("Mark a message as read when selected", "Marquer un message comme lu quand on le sélectionne"), isOn: $state.settings.markReadOnSelect)
             }
             Section(L("Links", "Liens")) {

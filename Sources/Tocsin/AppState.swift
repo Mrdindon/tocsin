@@ -30,7 +30,7 @@ struct DaySection: Identifiable {
 @MainActor @Observable
 final class AppState {
     static let shared = AppState()
-    static let version = "0.2.0"
+    static let version = "0.3.1"
     static let listLimit = 3000
 
     let demo: Bool
@@ -48,6 +48,8 @@ final class AppState {
         didSet {
             guard settings != oldValue else { return }
             saveSettings()
+            // Without the menu bar icon there would be no way back: return to the Dock.
+            if !settings.showMenuBarExtra { NSApp?.setActivationPolicy(.regular) }
             if settings.language != oldValue.language {
                 applyLanguage()
                 notifier.registerCategories()
@@ -144,7 +146,33 @@ final class AppState {
         ) { [weak self] _ in
             Task { @MainActor in self?.connect() }
         }
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let closing = note.object as? NSWindow else { return }
+            Task { @MainActor in self?.windowWillClose(closing) }
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.didMiniaturizeNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let window = note.object as? NSWindow else { return }
+            Task { @MainActor in self?.windowDidMiniaturize(window) }
+        }
         reload()
+        if demo, Demo.show.hasPrefix("reduce") {
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                let main = NSApp.windows.first { $0.isVisible && AppState.isStandardWindow($0) }
+                switch Demo.show {
+                case "reduce-close": main?.performClose(nil)
+                case "reduce-minimize": main?.miniaturize(nil)
+                default: self?.reduceToMenuBar()
+                }
+                guard Demo.show != "reduce-close" else { return }
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                self?.showMainWindow()
+            }
+        }
         if demo, let sample = messages.first(where: { $0.html }) { selection = [sample.id] }
         if demo, Demo.show == "alert", var urgent = messages.first(where: { $0.priority >= 2 }) {
             urgent.acked = false
@@ -576,8 +604,45 @@ final class AppState {
     }
 
     func showMainWindow() {
+        enterForeground()
         openMainWindow?()
+        for window in NSApp.windows where window.isMiniaturized && Self.isStandardWindow(window) {
+            window.deminiaturize(nil)
+        }
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    // MARK: Reduce to menu bar
+
+    /// Ordinary windows (main, settings), as opposed to panels and the menu bar popover.
+    static func isStandardWindow(_ window: NSWindow) -> Bool {
+        window.styleMask.contains(.titled) && !(window is NSPanel)
+    }
+
+    /// Back in the Dock, with the regular menu bar.
+    func enterForeground() {
+        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
+    }
+
+    /// Closes the windows and leaves the Dock: Tocsin keeps running behind its menu bar icon.
+    func reduceToMenuBar() {
+        if !settings.showMenuBarExtra { settings.showMenuBarExtra = true }
+        NSApp.setActivationPolicy(.accessory)
+        for window in NSApp.windows where window.isVisible && Self.isStandardWindow(window) { window.close() }
+    }
+
+    /// The yellow button (Minimize, ⌘M) would park the window in the Dock: with the option on,
+    /// it reduces to the menu bar instead. Closing a minimized window removes its Dock tile.
+    private func windowDidMiniaturize(_ window: NSWindow) {
+        guard settings.reduceToMenuBar, settings.showMenuBarExtra, Self.isStandardWindow(window) else { return }
+        window.close()
+    }
+
+    private func windowWillClose(_ closing: NSWindow) {
+        guard settings.reduceToMenuBar, settings.showMenuBarExtra, NSApp.activationPolicy() == .regular,
+              Self.isStandardWindow(closing) else { return }
+        let others = NSApp.windows.filter { $0 !== closing && $0.isVisible && Self.isStandardWindow($0) }
+        if others.isEmpty { NSApp.setActivationPolicy(.accessory) }
     }
 
     private func handleNotificationAction(_ action: String, _ id: Int64) {

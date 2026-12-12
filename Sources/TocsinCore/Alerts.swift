@@ -60,6 +60,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var language = "auto"
     public var markReadOnSelect = true
     public var showMenuBarExtra = true
+    /// When the last window closes, leave the Dock and keep only the menu bar icon.
+    public var reduceToMenuBar = true
     // Alerts
     public var playSounds = true
     public var defaultSound = "pushover"
@@ -95,6 +97,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         language = get(.language, language)
         markReadOnSelect = get(.markReadOnSelect, markReadOnSelect)
         showMenuBarExtra = get(.showMenuBarExtra, showMenuBarExtra)
+        reduceToMenuBar = get(.reduceToMenuBar, reduceToMenuBar)
         playSounds = get(.playSounds, playSounds)
         defaultSound = get(.defaultSound, defaultSound)
         lowPriorityBanner = get(.lowPriorityBanner, lowPriorityBanner)

@@ -43,6 +43,10 @@ struct TocsinApp: App {
                 Button(L("Refresh", "Actualiser")) { state.refresh() }
                     .keyboardShortcut("r", modifiers: .command)
             }
+            CommandGroup(after: .windowArrangement) {
+                Button(L("Reduce to Menu Bar", "Réduire dans la barre des menus")) { state.reduceToMenuBar() }
+                    .keyboardShortcut("m", modifiers: [.command, .shift])
+            }
         }
 
         Settings {

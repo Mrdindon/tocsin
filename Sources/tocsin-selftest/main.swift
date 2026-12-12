@@ -65,6 +65,9 @@ do {
     check(m?.html == true && m?.url == "https://example.com", "html and url")
     check(m?.displayTitle == "Pushover", "empty title: app name")
     check(Message(json: ["message": "no id"]) == nil, "message without id rejected")
+    check(m?.rawJSON?.contains("\"receipt\":\"abc\"") == true, "raw payload kept")
+    let encoded = String(decoding: try JSONEncoder().encode(m!), as: UTF8.self)
+    check(!encoded.contains("rawJSON") && !encoded.contains("id_str"), "raw payload left out of archives")
 }
 
 // --- text and links
@@ -107,6 +110,29 @@ do {
     check(store.fetch(MessageQuery(scope: .all, aid: "2")).count == 2, "filter by application")
     check(store.fetch(MessageQuery(scope: .emergency)).map(\.umid) == ["c"], "emergencies")
     check(store.unreadCount() == 4, "unread count")
+    var withRaw = make("raw1", body: "with payload", daysAgo: 1000); withRaw.rawJSON = #"{"extra":"field"}"#; withRaw.read = true
+    let rawID = try store.insert(withRaw)!
+    check(store.rawJSON(id: rawID) == #"{"extra":"field"}"# && store.rawJSON(id: id1!) == nil, "raw payload stored per message")
+    store.delete(ids: [rawID])
+
+    // A database created by an older version (no `raw` column) is upgraded in place, keeping its messages.
+    let oldPath = tmp.appendingPathComponent("old.sqlite").path
+    do {
+        let old = try SQLiteDB(path: oldPath)
+        try old.exec("""
+            CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT, umid TEXT NOT NULL UNIQUE, pid INTEGER NOT NULL DEFAULT 0,
+              title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', app TEXT NOT NULL DEFAULT '', aid TEXT NOT NULL DEFAULT '',
+              icon TEXT NOT NULL DEFAULT '', date INTEGER NOT NULL, priority INTEGER NOT NULL DEFAULT 0, sound TEXT, url TEXT,
+              url_title TEXT, acked INTEGER NOT NULL DEFAULT 0, receipt TEXT, html INTEGER NOT NULL DEFAULT 0,
+              read INTEGER NOT NULL DEFAULT 0, starred INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0);
+            INSERT INTO messages(umid, date, title) VALUES('old1', 1780000000, 'from an older version');
+            """)
+    }
+    let upgraded = try MessageStore(path: oldPath)
+    check(upgraded.message(umid: "old1")?.title == "from an older version", "older database: messages kept")
+    var fresh = make("new1"); fresh.rawJSON = "{}"
+    check(try upgraded.insert(fresh).map { upgraded.rawJSON(id: $0) } == "{}", "older database: raw column added")
+    check((try? MessageStore(path: oldPath)) != nil, "older database: reopening is harmless")
 
     let d = store.message(umid: "d")!
     store.setRead(true, ids: [d.id])
@@ -235,6 +261,7 @@ do {
     let partial = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"autoArchiveDays": 7}"#.utf8))
     check(partial.autoArchiveDays == 7 && partial.compressAfterDays == 180 && partial.markReadOnSelect, "partial settings")
     check(partial.language == "auto", "settings from an older version: automatic language")
+    check(partial.reduceToMenuBar && partial.showMenuBarExtra, "settings from an older version: reduce to menu bar on")
     var full = AppSettings(); full.rules = [r2]; full.snoozeUntil = Date(timeIntervalSince1970: 1_800_000_000); full.language = "fr"
     check(try JSONDecoder().decode(AppSettings.self, from: try JSONEncoder().encode(full)) == full, "settings round trip")
 }

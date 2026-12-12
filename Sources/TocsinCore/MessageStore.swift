@@ -35,6 +35,9 @@ public final class MessageStore {
             CREATE INDEX IF NOT EXISTS messages_aid ON messages(aid);
             CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
             """)
+        // Databases created before 0.3.1 have no `raw` column.
+        let columns = try db.query("PRAGMA table_info(messages)", [], { $0.text(1) })
+        if !columns.contains("raw") { try db.exec("ALTER TABLE messages ADD COLUMN raw TEXT") }
     }
 
     private static func read(_ r: Row) -> Message {
@@ -65,17 +68,23 @@ public final class MessageStore {
     public func insert(_ m: Message) throws -> Int64? {
         let n = try db.run("""
             INSERT OR IGNORE INTO messages(umid, pid, title, body, app, aid, icon, date, priority, sound, url, url_title,
-                                           acked, receipt, html, read, starred, archived)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                                           acked, receipt, html, read, starred, archived, raw)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             [.text(m.umid), .int(m.pid), .text(m.title), .text(m.body), .text(m.app), .text(m.aid), .text(m.icon),
              .int(m.date), .int(Int64(m.priority)), .opt(m.sound), .opt(m.url), .opt(m.urlTitle),
-             .bool(m.acked), .opt(m.receipt), .bool(m.html), .bool(m.read), .bool(m.starred), .bool(m.archived)])
+             .bool(m.acked), .opt(m.receipt), .bool(m.html), .bool(m.read), .bool(m.starred), .bool(m.archived),
+             .opt(m.rawJSON)])
         return n == 1 ? db.lastInsertID : nil
     }
 
     public func message(umid: String) -> Message? {
         (try? db.query("SELECT \(Self.columns) FROM messages WHERE umid = ?", [.text(umid)], Self.read))?.first
+    }
+
+    /// The message as the API sent it, when it was received by version 0.3.1 or later.
+    public func rawJSON(id: Int64) -> String? {
+        (try? db.query("SELECT raw FROM messages WHERE id = ?", [.int(id)], { $0.optText(0) }))?.first ?? nil
     }
 
     public func message(id: Int64) -> Message? {

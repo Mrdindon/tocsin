@@ -6,7 +6,7 @@
 
 | | |
 |---|---|
-| **Status** | early release (0.2.0, 2026-12-12): interface checked in demo mode, **live connection to Pushover not yet battle-tested** |
+| **Status** | early release (0.3.1, 2026-12-12): interface checked in demo mode, **live connection to Pushover not yet battle-tested** |
 | **Target** | macOS 14 or later (Apple Silicon or Intel) |
 | **Languages** | English and French (follows the system, or forced in Settings) |
 | **Tech** | Swift 6 / SwiftUI, SwiftPM, system SQLite and zlib (no external dependency) |
@@ -37,7 +37,8 @@ applications, list, detail). A *tocsin* is the bell that used to be rung to warn
   Do Not Disturb schedule, temporary pause, Pushover sounds.
 - **Emergencies (priority 2)**: floating window until acknowledged; the acknowledgment is sent to Pushover
   (which stops the reminders on every device). Mute, pause and Do Not Disturb never block them.
-- **Menu bar**: unread counter, latest messages, alert pause.
+- **Menu bar**: unread counter, latest messages, alert pause. Closing or minimizing the window reduces Tocsin to its menu
+  bar icon: it leaves the Dock and keeps receiving notifications (can be turned off in Settings).
 
 ## Install
 
@@ -71,6 +72,7 @@ installed next to it.
 | ⌘O, Return or double-click | Open the first link of the message |
 | ⇧⌘K | Mark all as read |
 | ⌘R | Refresh |
+| ⇧⌘M | Reduce to the menu bar |
 | ⌘, | Settings (language, alerts, rules, archiving) |
 
 Right-clicking a message gives its links, copy, export, and muting of its application.
@@ -107,8 +109,9 @@ An unacknowledged emergency goes through steps 2, 4 and 5 untouched. Only a rule
   but has not been battle-tested on real accounts yet. Feedback is welcome.
 - The signature is local: after a rebuild, macOS may ask again for Keychain access and notification
   permission.
-- Not supported yet: attachments (images) and read-state sync between devices (the Open Client API does
-  not expose them).
+- **Image attachments are not shown.** The Open Client API does not document any way to download them, and
+  Pushover has said it does not plan to add one; only the official apps receive images.
+- Read state is not synced between devices (not exposed by the Open Client API).
 
 ## Layout
 
@@ -126,7 +129,7 @@ An unacknowledged emergency goes through steps 2, 4 and 5 untouched. Only a rule
 
 ```sh
 swift build --scratch-path ~/Library/Caches/Tocsin-build
-~/Library/Caches/Tocsin-build/debug/tocsin-selftest        # 89 checks on the core
+~/Library/Caches/Tocsin-build/debug/tocsin-selftest        # 96 checks on the core
 ```
 
 All testable logic lives in `TocsinCore`, without SwiftUI or AppKit, and gets a check in
@@ -142,6 +145,9 @@ user's own computer.
 
 ## History
 
+- 2026-12-12, 0.3.1: minimizing the window also reduces to the menu bar; the raw data of each received
+  message is kept in the database (context menu → Copy Raw Data) to help diagnose undocumented fields.
+- 2026-12-12, 0.3.0: reduce to the menu bar when the window is closed (or with ⇧⌘M).
 - 2026-12-12, 0.2.0: bilingual interface (English/French), documentation and code comments in English.
 - 2026-12-12, 0.1.0: first version. Core covered by executable checks; main window, settings, login and
   emergency alert checked on screen in demo mode.

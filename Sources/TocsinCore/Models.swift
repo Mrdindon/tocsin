@@ -26,6 +26,14 @@ public struct Message: Identifiable, Hashable, Codable, Sendable {
     public var read: Bool = false
     public var starred: Bool = false
     public var archived: Bool = false
+    /// The message exactly as the API sent it (JSON), kept in the database only: lets undocumented
+    /// fields be inspected later. Not part of archives or exports.
+    public var rawJSON: String? = nil
+
+    private enum CodingKeys: String, CodingKey {
+        case id, umid, pid, title, body, app, aid, icon, date, queuedDate, priority, sound, url, urlTitle
+        case acked, receipt, html, read, starred, archived
+    }
 
     public init(umid: String) { self.umid = umid }
 
@@ -58,6 +66,9 @@ public struct Message: Identifiable, Hashable, Codable, Sendable {
         self.acked = (int("acked") ?? 0) == 1
         self.receipt = str("receipt").flatMap { $0.isEmpty ? nil : $0 }
         self.html = (int("html") ?? 0) == 1
+        if let data = try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys, .withoutEscapingSlashes]) {
+            self.rawJSON = String(decoding: data, as: UTF8.self)
+        }
     }
 
     public var displayTitle: String { title.isEmpty ? app : title }
