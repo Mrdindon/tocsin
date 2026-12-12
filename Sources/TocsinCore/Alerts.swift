@@ -1,41 +1,41 @@
 import Foundation
 
 public enum RuleAction: String, Codable, CaseIterable, Sendable {
-    /// Aucune bannière, aucun son : le message arrive seulement dans la liste.
+    /// No banner, no sound: the message only shows up in the list.
     case silence
-    /// Bannière sans son.
+    /// Banner without sound.
     case quiet
-    /// Bannière et son, même si l'application est en sourdine.
+    /// Banner and sound, even when the app is muted.
     case normal
-    /// Fenêtre d'alerte qui reste à l'écran jusqu'à ce qu'on la ferme (ignore Ne pas déranger).
+    /// Alert window that stays on screen until dismissed (ignores Do Not Disturb).
     case insist
 
     public var label: String {
         switch self {
-        case .silence: return "Silence complet"
-        case .quiet: return "Bannière sans son"
-        case .normal: return "Bannière et son"
-        case .insist: return "Alerte persistante"
+        case .silence: return L("Silent", "Silence complet")
+        case .quiet: return L("Banner without sound", "Bannière sans son")
+        case .normal: return L("Banner and sound", "Bannière et son")
+        case .insist: return L("Persistent alert", "Alerte persistante")
         }
     }
 }
 
-/// Règle d'alerte : la première règle active qui correspond l'emporte.
+/// Alert rule: the first enabled rule that matches wins.
 public struct AlertRule: Codable, Identifiable, Equatable, Sendable {
     public var id = UUID()
-    public var name = "Nouvelle règle"
+    public var name = L("New rule", "Nouvelle règle")
     public var enabled = true
-    /// Application visée (`nil` : toutes).
+    /// Target application (`nil`: any).
     public var aid: String? = nil
-    /// Texte cherché dans le titre et le message (vide : tout correspond).
+    /// Text searched in the title and message (empty: matches everything).
     public var pattern = ""
     public var isRegex = false
-    /// Priorité exacte visée (`nil` : toutes).
+    /// Exact priority to match (`nil`: any).
     public var priority: Int? = nil
     public var action: RuleAction = .silence
     public var markRead = false
     public var archive = false
-    /// Son Pushover à jouer à la place de celui du message (`nil` : inchangé).
+    /// Pushover sound to play instead of the message's own (`nil`: unchanged).
     public var sound: String? = nil
 
     public init() {}
@@ -56,40 +56,43 @@ public struct AlertRule: Codable, Identifiable, Equatable, Sendable {
 }
 
 public struct AppSettings: Codable, Equatable, Sendable {
+    /// Interface language: "auto" (follow the system), "en" or "fr".
+    public var language = "auto"
     public var markReadOnSelect = true
     public var showMenuBarExtra = true
-    // Alertes
+    // Alerts
     public var playSounds = true
     public var defaultSound = "pushover"
     public var lowPriorityBanner = true
     public var quietHoursEnabled = false
-    /// Minutes depuis minuit.
+    /// Minutes since midnight.
     public var quietStart = 22 * 60
     public var quietEnd = 7 * 60
     public var quietKeepsBanner = false
-    /// Priorité à partir de laquelle un message passe outre Ne pas déranger et la pause.
+    /// Priority from which a message bypasses Do Not Disturb and pause.
     public var bypassPriority = 1
     public var snoozeUntil: Date? = nil
     public var mutedApps: [String] = []
     public var rules: [AlertRule] = []
-    // Archivage
-    /// Jours avant archivage automatique (0 : jamais).
+    // Archiving
+    /// Days before automatic archiving (0: never).
     public var autoArchiveDays = 30
     public var autoArchiveOnlyRead = true
-    /// Jours avant compression des messages archivés (0 : jamais).
+    /// Days before archived messages are compressed (0: never).
     public var compressAfterDays = 180
-    // Liens
+    // Links
     public var openLinksInBackground = false
     public var confirmUnusualSchemes = true
 
     public init() {}
 
-    // Décodage tolérant : une clé absente garde sa valeur par défaut (réglages d'une version antérieure).
+    // Lenient decoding: a missing key keeps its default (settings from an older version).
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func get<T: Decodable>(_ key: CodingKeys, _ current: T) -> T {
             ((try? c.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? current
         }
+        language = get(.language, language)
         markReadOnSelect = get(.markReadOnSelect, markReadOnSelect)
         showMenuBarExtra = get(.showMenuBarExtra, showMenuBarExtra)
         playSounds = get(.playSounds, playSounds)
@@ -118,11 +121,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
         let minute = (c.hour ?? 0) * 60 + (c.minute ?? 0)
         return quietStart < quietEnd
             ? (minute >= quietStart && minute < quietEnd)
-            : (minute >= quietStart || minute < quietEnd)  // plage qui traverse minuit
+            : (minute >= quietStart || minute < quietEnd)  // range that crosses midnight
     }
 }
 
-/// Ce qu'il faut faire à l'arrivée d'un message.
+/// What to do when a message arrives.
 public struct AlertDecision: Equatable, Sendable {
     public var banner = true
     public var sound = true
@@ -130,12 +133,12 @@ public struct AlertDecision: Equatable, Sendable {
     public var markRead = false
     public var archive = false
     public var soundName: String? = nil
-    /// Explication lisible (affichée dans le détail du message et utile au débogage).
-    public var reason = "Comportement par défaut"
+    /// Human-readable explanation (useful when debugging rules).
+    public var reason = L("Default behavior", "Comportement par défaut")
 }
 
 public enum AlertEngine {
-    /// Messages reçus en retard (Mac en veille, première synchronisation) : au-delà, ni bannière ni son.
+    /// Messages received late (Mac asleep, first sync): past this delay, no banner and no sound.
     public static let freshness: TimeInterval = 10 * 60
 
     public static func decide(_ m: Message, settings: AppSettings, now: Date = Date(),
@@ -143,26 +146,26 @@ public enum AlertEngine {
         var d = AlertDecision()
         d.soundName = m.sound
 
-        // 1. Comportement de base selon la priorité Pushover.
+        // 1. Base behavior from the Pushover priority.
         switch m.priority {
         case ...(-2):
-            d.banner = false; d.sound = false; d.reason = "Priorité minimale : aucune alerte"
+            d.banner = false; d.sound = false; d.reason = L("Lowest priority: no alert", "Priorité minimale : aucune alerte")
         case -1:
-            d.banner = settings.lowPriorityBanner; d.sound = false; d.reason = "Priorité basse : sans son"
+            d.banner = settings.lowPriorityBanner; d.sound = false; d.reason = L("Low priority: no sound", "Priorité basse : sans son")
         case 0, 1:
             break
         default:
             d.persistent = m.needsAck
-            d.reason = m.needsAck ? "Urgence : à acquitter" : "Urgence déjà acquittée"
+            d.reason = m.needsAck ? L("Emergency: needs acknowledgment", "Urgence : à acquitter") : L("Emergency already acknowledged", "Urgence déjà acquittée")
         }
         let emergency = m.needsAck
 
-        // 2. Application en sourdine (jamais pour une urgence à acquitter).
+        // 2. Muted app (never for an emergency awaiting acknowledgment).
         if settings.mutedApps.contains(m.aid) && !emergency {
-            d.banner = false; d.sound = false; d.reason = "Application en sourdine"
+            d.banner = false; d.sound = false; d.reason = L("App muted", "Application en sourdine")
         }
 
-        // 3. Première règle qui correspond : elle remplace ce qui précède.
+        // 3. First matching rule: it overrides everything above.
         var ruleInsists = false
         if let rule = settings.rules.first(where: { $0.matches(m) }) {
             switch rule.action {
@@ -174,26 +177,26 @@ public enum AlertEngine {
             d.markRead = rule.markRead
             d.archive = rule.archive
             if let s = rule.sound, !s.isEmpty { d.soundName = s }
-            d.reason = "Règle « \(rule.name) » : \(rule.action.label.lowercased())"
-            if emergency && !d.persistent { return finish(d, settings) }  // urgence neutralisée par choix explicite
+            d.reason = L("Rule “\(rule.name)”: \(rule.action.label.lowercased())", "Règle « \(rule.name) » : \(rule.action.label.lowercased())")
+            if emergency && !d.persistent { return finish(d, settings) }  // emergency silenced by an explicit rule
         }
 
-        // 4. Pause et Ne pas déranger : ne touchent ni les urgences ni les priorités qui passent outre.
+        // 4. Pause and Do Not Disturb: never affect emergencies or bypassing priorities.
         let bypass = emergency || ruleInsists || m.priority >= settings.bypassPriority
         if !bypass {
             if settings.isSnoozed(at: now) {
-                d.banner = false; d.sound = false; d.reason = "Alertes en pause"
+                d.banner = false; d.sound = false; d.reason = L("Alerts paused", "Alertes en pause")
             } else if settings.inQuietHours(at: now, calendar: calendar) {
                 d.sound = false
                 d.banner = d.banner && settings.quietKeepsBanner
-                d.reason = "Ne pas déranger"
+                d.reason = L("Do Not Disturb", "Ne pas déranger")
             }
         }
 
-        // 5. Message ancien (reçu après une veille) : on ne dérange pas, sauf urgence.
+        // 5. Old message (received after sleep): stay quiet, unless it is an emergency.
         let stamp = TimeInterval(m.queuedDate ?? m.date)
         if !emergency && !ruleInsists && now.timeIntervalSince1970 - stamp > freshness {
-            d.banner = false; d.sound = false; d.reason = "Message reçu en différé"
+            d.banner = false; d.sound = false; d.reason = L("Message received late", "Message reçu en différé")
         }
         return finish(d, settings)
     }

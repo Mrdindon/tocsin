@@ -1,25 +1,26 @@
-# Tocsin — consignes pour Claude
+# Tocsin — guidelines for Claude
 
-Voir `README.md` pour le contexte. Ce fichier ne contient que ce qui guide le travail de Claude.
+See `README.md` for context. This file only holds what guides Claude's work.
 
-## Environnement
-- Cible : macOS 14+, Swift 6 en mode de langage 5 (`swift-tools-version:5.10`), Command Line Tools seuls (pas de Xcode, donc pas de `xcodebuild` ni de XCTest).
-- Build / test : `swift build --scratch-path ~/Library/Caches/Tocsin-build` puis `~/Library/Caches/Tocsin-build/debug/tocsin-selftest`.
-- Application : `scripts/build-app.sh` (assemble `~/Library/Caches/Tocsin-build/Tocsin.app`), `scripts/build-app.sh install` (copie dans `~/Applications`).
-- Vérification visuelle sans compte : lancer le binaire du paquet avec `--demo` et, au besoin, `TOCSIN_DEMO_SHOW=settings:general|alerts|rules|archive` ou `alert` ; capturer la fenêtre avec `screencapture -l <id>`.
-- Toujours passer `--scratch-path` hors du projet : le dossier du projet peut être synchronisé (nuage), un `.build` local le serait aussi.
-- Après l'ajout d'un dossier de sources, faire `touch Package.swift` : SwiftPM garde sinon l'ancienne liste de cibles.
+## Environment
+- Target: macOS 14+, Swift 6 in language mode 5 (`swift-tools-version:5.10`), Command Line Tools only (no Xcode, so no `xcodebuild` and no XCTest).
+- Build / test: `swift build --scratch-path ~/Library/Caches/Tocsin-build`, then `~/Library/Caches/Tocsin-build/debug/tocsin-selftest`.
+- App: `scripts/build-app.sh` (assembles `~/Library/Caches/Tocsin-build/Tocsin.app`), `scripts/build-app.sh install` (copies it to `/Applications`).
+- Visual check without an account: run the bundle's binary with `--demo` and, if needed, `TOCSIN_DEMO_SHOW=settings:general|alerts|rules|archive` or `alert`; force a language with `-AppleLanguages "(en)"` or `"(fr)"`; capture the window with `screencapture -l <id>`.
+- Always pass `--scratch-path` outside the project: the project folder may be synced (cloud), and a local `.build` would be too.
+- After adding a source folder, run `touch Package.swift`: SwiftPM otherwise keeps the old target list.
 
 ## Conventions
-- Interface, commentaires et documentation en français ; identifiants de code en anglais.
-- Toute logique testable va dans `TocsinCore` (sans SwiftUI ni AppKit) et reçoit une vérification dans `Sources/tocsin-selftest/main.swift`.
-- Aucune dépendance externe : SQLite, zlib, Security et UserNotifications du système.
-- Référence de l'API : https://pushover.net/api/client (la relire avant de toucher à `PushoverAPI.swift` ou à la boucle WebSocket d'`AppState`).
+- Code, comments, documentation and commit messages in English.
+- The interface is bilingual. Every user-facing string is written inline as `L("English", "Français")` (`Sources/TocsinCore/Lang.swift`); never add a string in one language only. Check both languages on screen after touching a view.
+- All testable logic goes in `TocsinCore` (no SwiftUI, no AppKit) and gets a check in `Sources/tocsin-selftest/main.swift`.
+- No external dependency: system SQLite, zlib, Security and UserNotifications.
+- API reference: https://pushover.net/api/client (re-read it before touching `PushoverAPI.swift` or the WebSocket loop in `AppState`).
 
-## À ne pas faire
-- Dépôt public : ne rien commiter qui décrive une infrastructure réelle (noms d'hôtes, adresses, domaines, noms de services personnels). Les exemples, les tests et le mode démo n'utilisent que des données fictives (`example.com`, `192.0.2.x`).
-- Ne jamais commiter de secrets. La session vit dans le Trousseau, jamais dans un fichier ni dans un journal.
-- Ne pas essayer de connexion réelle à Pushover sans demande explicite : chaque inscription crée un appareil sur le compte.
-- Ne pas confirmer la réception à Pushover (`update_highest_message`) avant que les messages soient écrits dans la base : c'est irréversible.
-- Ne pas utiliser le logo Pushover ni mettre « Pushover » dans le nom de l'application ; garder la mention « non officiel » (règles de distribution de l'Open Client API).
-- Ne pas supprimer d'archives ni de base de l'utilisateur ; les écritures d'archives restent atomiques et précèdent toute suppression en base.
+## Do not
+- Public repository: never commit anything that describes a real infrastructure (host names, addresses, domains, names of personal services). Examples, tests and demo mode only use made-up data (`example.com`, `192.0.2.x`).
+- Never commit secrets. The session lives in the Keychain, never in a file or a log.
+- Do not attempt a real connection to Pushover without an explicit request: every registration creates a device on the account.
+- Do not confirm reception to Pushover (`update_highest_message`) before the messages are written to the database: it is irreversible.
+- Do not use the Pushover logo or put "Pushover" in the application name; keep the "unofficial" notice (Open Client API distribution guidelines).
+- Do not delete the user's archives or database; archive writes stay atomic and come before any deletion from the database.

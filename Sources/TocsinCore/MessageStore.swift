@@ -1,6 +1,6 @@
 import Foundation
 
-/// Base locale des notifications (SQLite).
+/// Local notification database (SQLite).
 public final class MessageStore {
     private let db: SQLiteDB
     public let path: String
@@ -60,7 +60,7 @@ public final class MessageStore {
         return m
     }
 
-    /// Insère un message. Renvoie son identifiant local, ou `nil` s'il existait déjà (même `umid`).
+    /// Inserts a message. Returns its local id, or `nil` if it already existed (same `umid`).
     @discardableResult
     public func insert(_ m: Message) throws -> Int64? {
         let n = try db.run("""
@@ -114,7 +114,7 @@ public final class MessageStore {
             .replacingOccurrences(of: "_", with: "\\_")
     }
 
-    // MARK: Modifications
+    // MARK: Updates
 
     private func update(_ set: String, ids: [Int64]) {
         let ids = ids.filter { $0 > 0 }
@@ -144,7 +144,7 @@ public final class MessageStore {
         }
     }
 
-    // MARK: Compteurs
+    // MARK: Counters
 
     public func unreadCount() -> Int {
         Int((try? db.query("SELECT COUNT(*) FROM messages WHERE read = 0", [], { $0.int(0) }))?.first ?? 0)
@@ -167,7 +167,7 @@ public final class MessageStore {
         return Int((try? db.query("SELECT COUNT(*) FROM messages WHERE \(cond)", [], { $0.int(0) }))?.first ?? 0)
     }
 
-    /// Applications connues. Le nom et l'icône sont ceux du message le plus récent (colonnes nues + MAX).
+    /// Known applications. Name and icon come from the most recent message (bare columns + MAX).
     public func apps() -> [AppInfo] {
         (try? db.query("""
             SELECT aid, app, icon, COUNT(*), SUM(read = 0), MAX(date) FROM messages
@@ -177,7 +177,7 @@ public final class MessageStore {
             })) ?? []
     }
 
-    // MARK: Réglages
+    // MARK: Settings
 
     public func setting(_ key: String) -> String? {
         (try? db.query("SELECT value FROM settings WHERE key = ?", [.text(key)], { $0.text(0) }))?.first
@@ -188,10 +188,10 @@ public final class MessageStore {
                         [.text(key), .text(value)])
     }
 
-    // MARK: Archivage
+    // MARK: Archiving
 
-    /// Archive les messages de la boîte plus vieux que `before`. Les messages suivis et les urgences
-    /// non acquittées ne sont jamais archivés automatiquement.
+    /// Archives inbox messages older than `before`. Starred messages and unacknowledged
+    /// emergencies are never archived automatically.
     @discardableResult
     public func autoArchive(before: Date, onlyRead: Bool) -> Int {
         let sql = """
@@ -202,7 +202,7 @@ public final class MessageStore {
         return (try? db.run(sql, [.int(Int64(before.timeIntervalSince1970))])) ?? 0
     }
 
-    /// Messages archivés, non suivis, plus vieux que `before` : candidats à la compression.
+    /// Archived, unstarred messages older than `before`: candidates for compression.
     public func compressionCandidates(before: Date) -> [Message] {
         (try? db.query("""
             SELECT \(Self.columns) FROM messages WHERE archived = 1 AND starred = 0 AND date < ? ORDER BY date

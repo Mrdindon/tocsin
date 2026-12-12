@@ -5,7 +5,7 @@ private let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.sel
 
 public struct DBError: Error, LocalizedError {
     public let message: String
-    public var errorDescription: String? { "SQLite : \(message)" }
+    public var errorDescription: String? { "SQLite: \(message)" }
 }
 
 public enum DBValue {
@@ -28,13 +28,13 @@ public struct Row {
     }
 }
 
-/// Enveloppe minimale autour de la bibliothèque SQLite du système.
+/// Minimal wrapper around the system SQLite library.
 public final class SQLiteDB {
     private var handle: OpaquePointer?
 
     public init(path: String) throws {
         if sqlite3_open(path, &handle) != SQLITE_OK {
-            let msg = handle.map { String(cString: sqlite3_errmsg($0)) } ?? "ouverture impossible"
+            let msg = handle.map { String(cString: sqlite3_errmsg($0)) } ?? "cannot open database"
             sqlite3_close(handle)
             throw DBError(message: msg)
         }
@@ -64,7 +64,7 @@ public final class SQLiteDB {
         return stmt
     }
 
-    /// Exécute une requête d'écriture ; renvoie le nombre de lignes touchées.
+    /// Runs a write statement; returns the number of rows changed.
     @discardableResult
     public func run(_ sql: String, _ params: [DBValue] = []) throws -> Int {
         let stmt = try prepare(sql, params)

@@ -3,10 +3,10 @@ import zlib
 
 public struct GzipError: Error, LocalizedError {
     public let code: Int32
-    public var errorDescription: String? { "gzip : erreur zlib \(code)" }
+    public var errorDescription: String? { "gzip: zlib error \(code)" }
 }
 
-/// Compression gzip standard (lisible avec `gunzip` / `zcat`).
+/// Standard gzip compression (readable with `gunzip` / `zcat`).
 public enum Gzip {
     private static let chunk = 64 * 1024
 
@@ -55,7 +55,7 @@ public enum Gzip {
                 guard rc == Z_OK || rc == Z_STREAM_END else { throw GzipError(code: rc) }
                 let produced = chunk - Int(strm.avail_out)
                 out.append(buffer, count: produced)
-                // Flux tronqué : plus d'entrée, rien produit, et pas de fin de flux.
+                // Truncated stream: no input left, nothing produced, and no end of stream.
                 if rc == Z_OK && strm.avail_in == 0 && produced == 0 { throw GzipError(code: Z_DATA_ERROR) }
             } while rc != Z_STREAM_END
         }

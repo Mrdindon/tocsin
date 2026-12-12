@@ -1,14 +1,14 @@
 import Foundation
 
 public struct ArchiveFile: Identifiable, Hashable, Sendable {
-    /// Mois au format `AAAA-MM`.
+    /// Month, formatted `YYYY-MM`.
     public var month: String
     public var url: URL
     public var size: Int64
     public var id: String { month }
 }
 
-/// Archives compressées : un fichier `AAAA-MM.jsonl.gz` par mois (une notification JSON par ligne).
+/// Compressed archives: one `YYYY-MM.jsonl.gz` file per month (one JSON notification per line).
 public final class Archiver {
     public let directory: URL
     private let suffix = ".jsonl.gz"
@@ -38,7 +38,7 @@ public final class Archiver {
 
     public var totalSize: Int64 { list().reduce(0) { $0 + $1.size } }
 
-    /// Identifiant local stable et négatif, dérivé du `umid` (FNV-1a), pour les messages hors base.
+    /// Stable negative local id derived from `umid` (FNV-1a), for messages living outside the database.
     static func syntheticID(_ umid: String) -> Int64 {
         var h: UInt64 = 0xcbf29ce484222325
         for b in umid.utf8 {
@@ -48,7 +48,7 @@ public final class Archiver {
         return -Int64(h >> 2) - 1
     }
 
-    /// Lit un mois d'archive. Les messages reviennent du plus récent au plus ancien.
+    /// Reads one archive month. Messages come back newest first.
     public func load(month: String) throws -> [Message] {
         let url = fileURL(month)
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
@@ -64,7 +64,7 @@ public final class Archiver {
         return out.sorted { ($0.date, $0.umid) > ($1.date, $1.umid) }
     }
 
-    /// Réécrit un mois d'archive de façon atomique.
+    /// Rewrites one archive month atomically.
     public func write(month: String, messages: [Message]) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -79,7 +79,7 @@ public final class Archiver {
         try Gzip.compress(raw).write(to: fileURL(month), options: .atomic)
     }
 
-    /// Ajoute des messages aux archives mensuelles (fusion sans doublon). Renvoie le nombre ajouté par mois.
+    /// Appends messages to the monthly archives (merge without duplicates). Returns the number added per month.
     @discardableResult
     public func append(_ messages: [Message], calendar: Calendar = .current) throws -> [String: Int] {
         var added: [String: Int] = [:]
@@ -102,8 +102,8 @@ public final class Archiver {
         try FileManager.default.removeItem(at: fileURL(month))
     }
 
-    /// Sort de la base les vieux messages archivés et les place dans les archives compressées.
-    /// Les fichiers sont écrits avant toute suppression : une interruption ne perd rien.
+    /// Moves old archived messages out of the database into the compressed archives.
+    /// Files are written before anything is deleted: an interruption loses nothing.
     @discardableResult
     public func compressOld(from store: MessageStore, before: Date) throws -> Int {
         let candidates = store.compressionCandidates(before: before)
@@ -114,7 +114,7 @@ public final class Archiver {
         return candidates.count
     }
 
-    /// Remet un mois compressé dans la base (comme messages archivés), puis supprime le fichier.
+    /// Puts a compressed month back into the database (as archived messages), then removes the file.
     @discardableResult
     public func restore(month: String, into store: MessageStore) throws -> Int {
         let items = try load(month: month)

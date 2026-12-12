@@ -16,16 +16,16 @@ public struct PushoverSession: Codable, Equatable, Sendable {
 
 public enum PushoverError: Error, LocalizedError {
     case twoFactorRequired
-    /// Refus de l'API (4xx) : inutile de réessayer tel quel.
+    /// Rejected by the API (4xx): retrying as is would not help.
     case rejected(http: Int, messages: [String])
-    /// Panne passagère (réseau, 5xx, 429) : on peut réessayer plus tard.
+    /// Transient failure (network, 5xx, 429): can be retried later.
     case transient(String)
 
     public var errorDescription: String? {
         switch self {
-        case .twoFactorRequired: return "Code de validation en deux étapes requis."
+        case .twoFactorRequired: return L("Two-factor code required.", "Code de validation en deux étapes requis.")
         case .rejected(let http, let messages):
-            return messages.isEmpty ? "Requête refusée par Pushover (HTTP \(http))." : messages.joined(separator: " · ")
+            return messages.isEmpty ? L("Request rejected by Pushover (HTTP \(http)).", "Requête refusée par Pushover (HTTP \(http)).") : messages.joined(separator: " · ")
         case .transient(let s): return s
         }
     }
@@ -75,7 +75,7 @@ public final class PushoverAPI: @unchecked Sendable {
         }
         let http = (response as? HTTPURLResponse)?.statusCode ?? 0
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-        if http == 429 || http >= 500 { throw PushoverError.transient("Pushover indisponible (HTTP \(http)).") }
+        if http == 429 || http >= 500 { throw PushoverError.transient(L("Pushover unavailable (HTTP \(http)).", "Pushover indisponible (HTTP \(http)).")) }
         return (http, json)
     }
 
@@ -92,7 +92,7 @@ public final class PushoverAPI: @unchecked Sendable {
         guard status == 1 else { throw PushoverError.rejected(http: r.http, messages: Self.errorMessages(r.json)) }
     }
 
-    /// Ouvre une session. Le mot de passe n'est ni conservé ni journalisé.
+    /// Logs in. The password is neither stored nor logged.
     public func login(email: String, password: String, twofa: String?) async throws -> (userKey: String, secret: String) {
         var params = ["email": email, "password": password]
         if let twofa, !twofa.isEmpty { params["twofa"] = twofa }
@@ -100,22 +100,22 @@ public final class PushoverAPI: @unchecked Sendable {
         if r.http == 412 { throw PushoverError.twoFactorRequired }
         try check(r)
         guard let key = r.json["id"] as? String, let secret = r.json["secret"] as? String else {
-            throw PushoverError.rejected(http: r.http, messages: ["Réponse de connexion inattendue."])
+            throw PushoverError.rejected(http: r.http, messages: [L("Unexpected login response.", "Réponse de connexion inattendue.")])
         }
         return (key, secret)
     }
 
-    /// Enregistre cet ordinateur comme appareil « Open Client ». Renvoie l'identifiant de l'appareil.
+    /// Registers this computer as an Open Client device. Returns the device id.
     public func registerDevice(secret: String, name: String) async throws -> String {
         let r = try await post("devices.json", ["secret": secret, "name": name, "os": "O"])
         try check(r)
         guard let id = r.json["id"] as? String else {
-            throw PushoverError.rejected(http: r.http, messages: ["Réponse d'enregistrement inattendue."])
+            throw PushoverError.rejected(http: r.http, messages: [L("Unexpected registration response.", "Réponse d'enregistrement inattendue.")])
         }
         return id
     }
 
-    /// Télécharge les messages en attente pour l'appareil.
+    /// Downloads the messages pending for the device.
     public func pendingMessages(_ s: PushoverSession) async throws -> [Message] {
         var comps = URLComponents(string: base + "messages.json")!
         comps.queryItems = [URLQueryItem(name: "secret", value: s.secret), URLQueryItem(name: "device_id", value: s.deviceID)]
@@ -124,22 +124,22 @@ public final class PushoverAPI: @unchecked Sendable {
         return ((r.json["messages"] as? [[String: Any]]) ?? []).compactMap(Message.init(json:))
     }
 
-    /// Confirme la réception : Pushover supprime de ses serveurs les messages jusqu'à `highest` inclus.
+    /// Confirms reception: Pushover deletes messages up to and including `highest` from its servers.
     public func deleteMessages(_ s: PushoverSession, upTo highest: Int64) async throws {
         try check(try await post("devices/\(s.deviceID)/update_highest_message.json",
                                  ["secret": s.secret, "message": String(highest)]))
     }
 
-    /// Acquitte une urgence (priorité 2), ce qui arrête les rappels sur tous les appareils.
+    /// Acknowledges an emergency (priority 2), which stops the reminders on every device.
     public func acknowledge(_ s: PushoverSession, receipt: String) async throws {
         try check(try await post("receipts/\(receipt)/acknowledge.json", ["secret": s.secret]))
     }
 
-    /// Télécharge un fichier public (icône d'application, son).
+    /// Downloads a public file (application icon, sound).
     public func download(_ url: URL) async throws -> Data {
         let (data, response) = try await session.data(from: url)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw PushoverError.transient("Téléchargement impossible : \(url.lastPathComponent)")
+            throw PushoverError.transient(L("Download failed: \(url.lastPathComponent)", "Téléchargement impossible : \(url.lastPathComponent)"))
         }
         return data
     }
@@ -153,7 +153,7 @@ public final class PushoverAPI: @unchecked Sendable {
     }
 }
 
-/// Stockage de la session dans le Trousseau macOS.
+/// Session storage in the macOS Keychain.
 public enum Keychain {
     public static let service = "com.github.mrdindon.tocsin"
 

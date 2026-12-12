@@ -1,5 +1,5 @@
-// Dessine l'icône de l'application (cloche sur fond dégradé) : swift make-icon.swift sortie.png
-// L'icône est originale : les règles de Pushover interdisent d'utiliser son logo.
+// Draws the app icon (bell on a gradient): swift make-icon.swift output.png
+// The icon is original artwork: Pushover's guidelines forbid using its logo.
 import AppKit
 
 let size = 1024
@@ -11,14 +11,14 @@ let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: 
 NSGraphicsContext.saveGraphicsState()
 NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
 
-// Fond : carré arrondi aux proportions des icônes macOS.
+// Background: rounded square with macOS icon proportions.
 let inset: CGFloat = 100
 let rect = NSRect(x: inset, y: inset, width: CGFloat(size) - 2 * inset, height: CGFloat(size) - 2 * inset)
 let shape = NSBezierPath(roundedRect: rect, xRadius: 185, yRadius: 185)
 NSGradient(colors: [NSColor(red: 0.99, green: 0.62, blue: 0.20, alpha: 1),
                     NSColor(red: 0.86, green: 0.24, blue: 0.22, alpha: 1)])!.draw(in: shape, angle: -90)
 
-// Cloche (symbole SF) en blanc.
+// Bell (SF Symbol) in white.
 let config = NSImage.SymbolConfiguration(pointSize: 440, weight: .semibold)
     .applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
 if let bell = NSImage(systemSymbolName: "bell.and.waves.left.and.right.fill", accessibilityDescription: nil)?

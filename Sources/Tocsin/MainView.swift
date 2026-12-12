@@ -18,14 +18,14 @@ struct MainView: View {
         } detail: {
             DetailView()
         }
-        .searchable(text: $state.search, placement: .toolbar, prompt: "Rechercher dans \(state.title)")
+        .searchable(text: $state.search, placement: .toolbar, prompt: L("Search \(state.title)", "Rechercher dans \(state.title)"))
         .toolbar { toolbar }
-        .confirmationDialog("Supprimer définitivement \(state.editableSelection.count) message(s) ?",
+        .confirmationDialog(L("Permanently delete \(state.editableSelection.count) message(s)?", "Supprimer définitivement \(state.editableSelection.count) message(s) ?"),
                             isPresented: $confirmDelete) {
-            Button("Supprimer", role: .destructive) { state.delete(ids: state.editableSelection) }
-            Button("Annuler", role: .cancel) {}
+            Button(L("Delete", "Supprimer"), role: .destructive) { state.delete(ids: state.editableSelection) }
+            Button(L("Cancel", "Annuler"), role: .cancel) {}
         } message: {
-            Text("Les messages supprimés ne sont plus sur les serveurs de Pushover : ils ne peuvent pas être récupérés.")
+            Text(L("Deleted messages are no longer on Pushover's servers: they cannot be recovered.", "Les messages supprimés ne sont plus sur les serveurs de Pushover : ils ne peuvent pas être récupérés."))
         }
         .alert("Tocsin", isPresented: Binding(get: { state.lastError != nil }, set: { if !$0 { state.lastError = nil } })) {
             Button("OK") { state.lastError = nil }
@@ -53,33 +53,33 @@ struct MainView: View {
     private var toolbar: some ToolbarContent {
         let editable = state.editableSelection
         ToolbarItemGroup {
-            Button { state.toggleRead(ids: editable) } label: { Label("Lu / non lu", systemImage: "envelope.badge") }
-                .help("Marquer comme lu ou non lu (⇧⌘U)")
+            Button { state.toggleRead(ids: editable) } label: { Label(L("Read / Unread", "Lu / non lu"), systemImage: "envelope.badge") }
+                .help(L("Mark as read or unread (⇧⌘U)", "Marquer comme lu ou non lu (⇧⌘U)"))
                 .disabled(editable.isEmpty)
-            Button { state.toggleStar(ids: editable) } label: { Label("Suivre", systemImage: "star") }
-                .help("Suivre : un message suivi n'est jamais archivé ni compressé automatiquement (⇧⌘L)")
+            Button { state.toggleStar(ids: editable) } label: { Label(L("Star", "Suivre"), systemImage: "star") }
+                .help(L("Star: a starred message is never archived or compressed automatically (⇧⌘L)", "Suivre : un message suivi n'est jamais archivé ni compressé automatiquement (⇧⌘L)"))
                 .disabled(editable.isEmpty)
-            Button { state.toggleArchived(ids: editable) } label: { Label("Archiver", systemImage: "archivebox") }
-                .help("Archiver ou désarchiver (⌘E)")
+            Button { state.toggleArchived(ids: editable) } label: { Label(L("Archive", "Archiver"), systemImage: "archivebox") }
+                .help(L("Archive or unarchive (⌘E)", "Archiver ou désarchiver (⌘E)"))
                 .disabled(editable.isEmpty)
-            Button { confirmDelete = true } label: { Label("Supprimer", systemImage: "trash") }
-                .help("Supprimer définitivement")
+            Button { confirmDelete = true } label: { Label(L("Delete", "Supprimer"), systemImage: "trash") }
+                .help(L("Delete Permanently", "Supprimer définitivement"))
                 .disabled(editable.isEmpty)
         }
         ToolbarItem {
             Menu {
-                ExportMenuItems(items: state.selectedMessages, label: "la sélection")
+                ExportMenuItems(items: state.selectedMessages, label: L("selection", "la sélection"))
                 Divider()
-                ExportMenuItems(items: state.messages, label: "la liste affichée")
+                ExportMenuItems(items: state.messages, label: L("displayed list", "la liste affichée"))
             } label: {
-                Label("Exporter", systemImage: "square.and.arrow.up")
+                Label(L("Export", "Exporter"), systemImage: "square.and.arrow.up")
             }
-            .help("Exporter en JSON, CSV ou Markdown")
+            .help(L("Export as JSON, CSV or Markdown", "Exporter en JSON, CSV ou Markdown"))
         }
         ToolbarItem { SnoozeMenu() }
         ToolbarItem {
-            Button { state.refresh() } label: { Label("Actualiser", systemImage: "arrow.clockwise") }
-                .help("Actualiser (⌘R)")
+            Button { state.refresh() } label: { Label(L("Refresh", "Actualiser"), systemImage: "arrow.clockwise") }
+                .help(L("Refresh (⌘R)", "Actualiser (⌘R)"))
         }
     }
 }
@@ -91,13 +91,13 @@ struct ExportMenuItems: View {
 
     var body: some View {
         ForEach(ExportFormat.allCases) { format in
-            Button("Exporter \(label) en \(format.label) (\(items.count))") { state.export(items, format: format) }
+            Button(L("Export \(label) as \(format.label) (\(items.count))", "Exporter \(label) en \(format.label) (\(items.count))")) { state.export(items, format: format) }
                 .disabled(items.isEmpty)
         }
     }
 }
 
-// MARK: Barre latérale
+// MARK: Sidebar
 
 struct SidebarView: View {
     @Environment(AppState.self) private var state
@@ -106,12 +106,12 @@ struct SidebarView: View {
         @Bindable var state = state
         List(selection: $state.sidebar) {
             Section("Messages") {
-                row("Réception", "tray", .inbox, badge: state.unreadTotal)
-                row("Non lus", "envelope.badge", .unread)
-                row("Suivis", "star", .starred, count: state.counts[.starred])
-                row("Urgences", "exclamationmark.triangle", .emergency, count: state.counts[.emergency])
-                row("Archivés", "archivebox", .archived, count: state.counts[.archived])
-                row("Tous", "tray.2", .all, count: state.counts[.all])
+                row(L("Inbox", "Réception"), "tray", .inbox, badge: state.unreadTotal)
+                row(L("Unread", "Non lus"), "envelope.badge", .unread)
+                row(L("Starred", "Suivis"), "star", .starred, count: state.counts[.starred])
+                row(L("Emergencies", "Urgences"), "exclamationmark.triangle", .emergency, count: state.counts[.emergency])
+                row(L("Archived", "Archivés"), "archivebox", .archived, count: state.counts[.archived])
+                row(L("All", "Tous"), "tray.2", .all, count: state.counts[.all])
             }
             if !state.apps.isEmpty {
                 Section("Applications") {
@@ -126,15 +126,15 @@ struct SidebarView: View {
                         }
                         .tag(SidebarItem.app(app.aid))
                         .contextMenu {
-                            Button(muted ? "Réactiver les alertes" : "Mettre en sourdine") { state.toggleMute(aid: app.aid) }
-                            Button("Tout marquer comme lu") { state.markAllRead(aid: app.aid) }
+                            Button(muted ? L("Resume Alerts", "Réactiver les alertes") : L("Mute", "Mettre en sourdine")) { state.toggleMute(aid: app.aid) }
+                            Button(L("Mark All as Read", "Tout marquer comme lu")) { state.markAllRead(aid: app.aid) }
                         }
                     }
                 }
             }
             if !state.archives.isEmpty {
-                Section("Archives compressées") {
-                    Label("Toutes", systemImage: "doc.zipper").tag(SidebarItem.compressedAll)
+                Section(L("Compressed Archives", "Archives compressées")) {
+                    Label(L("All", "Toutes"), systemImage: "doc.zipper").tag(SidebarItem.compressedAll)
                     ForEach(state.archives) { file in
                         HStack {
                             Label(file.month, systemImage: "calendar")
@@ -144,8 +144,8 @@ struct SidebarView: View {
                         }
                         .tag(SidebarItem.compressed(file.month))
                         .contextMenu {
-                            Button("Restaurer ce mois dans la base") { state.restoreArchive(file.month) }
-                            Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
+                            Button(L("Restore This Month to the Database", "Restaurer ce mois dans la base")) { state.restoreArchive(file.month) }
+                            Button(L("Show in Finder", "Afficher dans le Finder")) { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
                         }
                     }
                 }
@@ -176,7 +176,7 @@ struct SidebarView: View {
     }
 }
 
-// MARK: Liste des messages
+// MARK: Message list
 
 struct MessageListView: View {
     @Environment(AppState.self) private var state
@@ -186,9 +186,9 @@ struct MessageListView: View {
         Group {
             if state.messages.isEmpty {
                 ContentUnavailableView {
-                    Label(state.search.isEmpty ? "Aucun message" : "Aucun résultat", systemImage: state.search.isEmpty ? "tray" : "magnifyingglass")
+                    Label(state.search.isEmpty ? L("No messages", "Aucun message") : L("No results", "Aucun résultat"), systemImage: state.search.isEmpty ? "tray" : "magnifyingglass")
                 } description: {
-                    Text(state.search.isEmpty ? "Rien à afficher dans « \(state.title) »." : "Aucun message ne contient « \(state.search) ».")
+                    Text(state.search.isEmpty ? L("Nothing to show in “\(state.title)”.", "Rien à afficher dans « \(state.title) ».") : L("No message contains “\(state.search)”.", "Aucun message ne contient « \(state.search) »."))
                 }
             } else {
                 List(selection: $state.selection) {
@@ -198,7 +198,7 @@ struct MessageListView: View {
                         }
                     }
                     if state.truncated {
-                        Text("Seuls les \(AppState.listLimit) messages les plus récents sont affichés. Précisez la recherche pour voir les autres.")
+                        Text(L("Only the \(AppState.listLimit) most recent messages are shown. Narrow the search to see the others.", "Seuls les \(AppState.listLimit) messages les plus récents sont affichés. Précisez la recherche pour voir les autres."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -212,27 +212,27 @@ struct MessageListView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            // Arrêt définitif de la connexion : on le dit clairement, avec de quoi repartir.
+            // Connection permanently stopped: say so clearly, with a way to recover.
             if case .stopped(let reason) = state.connection {
                 HStack(spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-                    Text("Réception interrompue : \(reason)").font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Text(L("Receiving stopped: \(reason)", "Réception interrompue : \(reason)")).font(.callout).fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button("Réessayer") { state.connect() }
-                    Button("Se reconnecter…") { state.logout() }
+                    Button(L("Retry", "Réessayer")) { state.connect() }
+                    Button(L("Sign In Again…", "Se reconnecter…")) { state.logout() }
                 }
                 .padding(10)
                 .background(.yellow.opacity(0.15))
             }
         }
         .navigationTitle(state.title)
-        .navigationSubtitle("\(state.messages.count) message(s)" + (state.showingCompressed ? " · lecture seule" : ""))
+        .navigationSubtitle("\(state.messages.count) message(s)" + (state.showingCompressed ? L(" · read-only", " · lecture seule") : ""))
     }
 
     static func dayTitle(_ day: Date) -> String {
         let cal = Calendar.current
-        if cal.isDateInToday(day) { return "Aujourd'hui" }
-        if cal.isDateInYesterday(day) { return "Hier" }
+        if cal.isDateInToday(day) { return L("Today", "Aujourd'hui") }
+        if cal.isDateInYesterday(day) { return L("Yesterday", "Hier") }
         return day.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
     }
 }
@@ -277,35 +277,35 @@ struct MessageContextMenu: View {
         if let first = targets.first, targets.count == 1 {
             let links = MessageText.links(in: first)
             ForEach(links.prefix(5)) { link in
-                Button("Ouvrir \(link.title ?? link.url.host ?? link.url.absoluteString)") { state.open(link.url) }
+                Button(L("Open \(link.title ?? link.url.host ?? link.url.absoluteString)", "Ouvrir \(link.title ?? link.url.host ?? link.url.absoluteString)")) { state.open(link.url) }
             }
             if let link = links.first {
-                Button("Copier le lien") { state.copy(link.url.absoluteString) }
+                Button(L("Copy Link", "Copier le lien")) { state.copy(link.url.absoluteString) }
             }
-            Button("Copier le texte") { state.copy(MessageText.plainText(first)) }
+            Button(L("Copy Text", "Copier le texte")) { state.copy(MessageText.plainText(first)) }
             Divider()
         }
         if !editable.isEmpty {
-            Button("Marquer comme lu / non lu") { state.toggleRead(ids: editable) }
-            Button("Suivre / ne plus suivre") { state.toggleStar(ids: editable) }
-            Button("Archiver / désarchiver") { state.toggleArchived(ids: editable) }
+            Button(L("Mark as Read / Unread", "Marquer comme lu / non lu")) { state.toggleRead(ids: editable) }
+            Button(L("Star / Unstar", "Suivre / ne plus suivre")) { state.toggleStar(ids: editable) }
+            Button(L("Archive / Unarchive", "Archiver / désarchiver")) { state.toggleArchived(ids: editable) }
             Divider()
         }
         if let first = targets.first, targets.count == 1, !first.aid.isEmpty {
-            Button(state.settings.mutedApps.contains(first.aid) ? "Réactiver les alertes de \(first.app)" : "Mettre \(first.app) en sourdine") {
+            Button(state.settings.mutedApps.contains(first.aid) ? L("Unmute \(first.app)", "Réactiver les alertes de \(first.app)") : L("Mute \(first.app)", "Mettre \(first.app) en sourdine")) {
                 state.toggleMute(aid: first.aid)
             }
             Divider()
         }
-        Menu("Exporter") { ExportMenuItems(items: targets, label: "la sélection") }
+        Menu(L("Export", "Exporter")) { ExportMenuItems(items: targets, label: L("selection", "la sélection")) }
         if !editable.isEmpty {
             Divider()
-            Button("Supprimer définitivement", role: .destructive) { state.delete(ids: editable) }
+            Button(L("Delete Permanently", "Supprimer définitivement"), role: .destructive) { state.delete(ids: editable) }
         }
     }
 }
 
-// MARK: Détail
+// MARK: Detail
 
 struct DetailView: View {
     @Environment(AppState.self) private var state
@@ -315,11 +315,11 @@ struct DetailView: View {
         if selected.count == 1 {
             MessageDetail(message: selected[0])
         } else if selected.isEmpty {
-            ContentUnavailableView("Aucun message sélectionné", systemImage: "bell",
-                                   description: Text("Choisissez un message pour le lire."))
+            ContentUnavailableView(L("No Message Selected", "Aucun message sélectionné"), systemImage: "bell",
+                                   description: Text(L("Select a message to read it.", "Choisissez un message pour le lire.")))
         } else {
-            ContentUnavailableView("\(selected.count) messages sélectionnés", systemImage: "checklist",
-                                   description: Text("Utilisez la barre d'outils pour les marquer, les archiver, les exporter ou les supprimer."))
+            ContentUnavailableView(L("\(selected.count) Messages Selected", "\(selected.count) messages sélectionnés"), systemImage: "checklist",
+                                   description: Text(L("Use the toolbar to mark, archive, export or delete them.", "Utilisez la barre d'outils pour les marquer, les archiver, les exporter ou les supprimer.")))
         }
     }
 }
@@ -359,10 +359,10 @@ struct MessageDetail: View {
                         Text("\(m.app) · \(m.when.formatted(date: .complete, time: .standard))")
                             .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                         HStack(spacing: 6) {
-                            if m.priority != 0 { tag("Priorité \(Priority.label(m.priority).lowercased())", priorityColor(m.priority) ?? .gray) }
-                            if m.starred { tag("Suivi", .yellow) }
-                            if m.archived { tag(m.isCompressed ? "Archive compressée" : "Archivé", .gray) }
-                            if state.settings.mutedApps.contains(m.aid) { tag("Application en sourdine", .gray) }
+                            if m.priority != 0 { tag(L("\(Priority.label(m.priority)) priority", "Priorité \(Priority.label(m.priority).lowercased())"), priorityColor(m.priority) ?? .gray) }
+                            if m.starred { tag(L("Starred", "Suivi"), .yellow) }
+                            if m.archived { tag(m.isCompressed ? L("Compressed archive", "Archive compressée") : L("Archived", "Archivé"), .gray) }
+                            if state.settings.mutedApps.contains(m.aid) { tag(L("App muted", "Application en sourdine"), .gray) }
                         }
                     }
                     Spacer()
@@ -370,10 +370,10 @@ struct MessageDetail: View {
 
                 if m.needsAck {
                     HStack {
-                        Label("Urgence non acquittée : Pushover la répète jusqu'à l'acquittement.", systemImage: "exclamationmark.triangle.fill")
+                        Label(L("Unacknowledged emergency: Pushover repeats it until it is acknowledged.", "Urgence non acquittée : Pushover la répète jusqu'à l'acquittement."), systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.red)
                         Spacer()
-                        Button("Acquitter") { state.dismissAlert(m) }.buttonStyle(.borderedProminent).tint(.red)
+                        Button(L("Acknowledge", "Acquitter")) { state.dismissAlert(m) }.buttonStyle(.borderedProminent).tint(.red)
                     }
                     .padding(10)
                     .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
@@ -388,7 +388,7 @@ struct MessageDetail: View {
 
                 if !links.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(links.count == 1 ? "Lien" : "Liens (\(links.count))").font(.headline)
+                        Text(links.count == 1 ? L("Link", "Lien") : L("Links (\(links.count))", "Liens (\(links.count))")).font(.headline)
                         ForEach(links) { link in LinkRow(link: link) }
                     }
                 }
@@ -416,14 +416,14 @@ struct LinkRow: View {
                 .foregroundStyle(.secondary).frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text(link.title ?? link.url.host ?? link.url.absoluteString).lineLimit(1)
-                // L'adresse réelle est toujours visible, même quand le texte du lien dit autre chose.
+                // The real address is always visible, even when the link text says something else.
                 Text(link.url.absoluteString).font(.caption).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
             }
             Spacer()
-            Button("Ouvrir") { state.open(link.url) }
+            Button(L("Open", "Ouvrir")) { state.open(link.url) }
             Button { state.copy(link.url.absoluteString) } label: { Image(systemName: "doc.on.doc") }
-                .help("Copier l'adresse")
+                .help(L("Copy address", "Copier l'adresse"))
         }
         .padding(10)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))

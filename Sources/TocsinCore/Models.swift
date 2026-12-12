@@ -1,19 +1,19 @@
 import Foundation
 
-/// Une notification Pushover, telle que conservée localement.
+/// A Pushover notification, as stored locally.
 public struct Message: Identifiable, Hashable, Codable, Sendable {
-    /// Identifiant local (clé SQLite). Négatif pour un message lu dans une archive compressée.
+    /// Local id (SQLite key). Negative for a message read from a compressed archive.
     public var id: Int64 = 0
-    /// Identifiant unique du message sur tout le compte Pushover (sert au dédoublonnage).
+    /// Unique id of the message across the whole Pushover account (used for de-duplication).
     public var umid: String
-    /// Identifiant du message relatif à l'appareil (sert à l'accusé de téléchargement).
+    /// Id of the message relative to the device (used to confirm the download).
     public var pid: Int64 = 0
     public var title: String = ""
     public var body: String = ""
     public var app: String = ""
     public var aid: String = ""
     public var icon: String = ""
-    /// Horodatage Unix (secondes).
+    /// Unix timestamp (seconds).
     public var date: Int64 = 0
     public var queuedDate: Int64? = nil
     public var priority: Int = 0
@@ -29,7 +29,7 @@ public struct Message: Identifiable, Hashable, Codable, Sendable {
 
     public init(umid: String) { self.umid = umid }
 
-    /// Construit un message à partir d'un objet de `messages.json`.
+    /// Builds a message from one object of `messages.json`.
     public init?(json: [String: Any]) {
         func str(_ k: String) -> String? {
             if let s = json[k] as? String { return s }
@@ -63,7 +63,7 @@ public struct Message: Identifiable, Hashable, Codable, Sendable {
     public var displayTitle: String { title.isEmpty ? app : title }
     public var when: Date { Date(timeIntervalSince1970: TimeInterval(date)) }
     public var isCompressed: Bool { id < 0 }
-    /// Message d'urgence (priorité 2) pas encore acquitté.
+    /// Emergency message (priority 2) not acknowledged yet.
     public var needsAck: Bool { priority >= 2 && !acked }
 }
 
@@ -96,11 +96,11 @@ public struct MessageQuery: Sendable {
 public enum Priority {
     public static func label(_ p: Int) -> String {
         switch p {
-        case ...(-2): return "Minimale"
-        case -1: return "Basse"
-        case 0: return "Normale"
-        case 1: return "Haute"
-        default: return "Urgence"
+        case ...(-2): return L("Lowest", "Minimale")
+        case -1: return L("Low", "Basse")
+        case 0: return L("Normal", "Normale")
+        case 1: return L("High", "Haute")
+        default: return L("Emergency", "Urgence")
         }
     }
 }

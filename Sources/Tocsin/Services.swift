@@ -7,12 +7,12 @@ private func safeName(_ s: String) -> String {
     String(s.filter { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" })
 }
 
-/// Bannières du Centre de notifications.
+/// Notification Center banners.
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     var onAction: ((String, Int64) -> Void)?
     private var ready = false
 
-    /// Le Centre de notifications exige une vraie application (.app) : indisponible avec `swift run`.
+    /// Notification Center requires a real application bundle (.app): unavailable with `swift run`.
     private var available: Bool {
         Bundle.main.bundleIdentifier != nil && Bundle.main.bundlePath.hasSuffix(".app")
     }
@@ -23,9 +23,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         center.requestAuthorization(options: [.alert, .badge]) { _, _ in }
-        let read = UNNotificationAction(identifier: "read", title: "Marquer comme lu")
-        let archive = UNNotificationAction(identifier: "archive", title: "Archiver")
-        let open = UNNotificationAction(identifier: "open", title: "Ouvrir le lien")
+        registerCategories()
+    }
+
+    /// Action titles follow the interface language: call again when it changes.
+    func registerCategories() {
+        guard ready else { return }
+        let center = UNUserNotificationCenter.current()
+        let read = UNNotificationAction(identifier: "read", title: L("Mark as Read", "Marquer comme lu"))
+        let archive = UNNotificationAction(identifier: "archive", title: L("Archive", "Archiver"))
+        let open = UNNotificationAction(identifier: "open", title: L("Open Link", "Ouvrir le lien"))
         center.setNotificationCategories([
             UNNotificationCategory(identifier: "message", actions: [read, archive], intentIdentifiers: []),
             UNNotificationCategory(identifier: "message-link", actions: [open, read, archive], intentIdentifiers: []),
@@ -41,7 +48,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.threadIdentifier = m.aid
         content.userInfo = ["mid": NSNumber(value: m.id)]
         content.categoryIdentifier = MessageText.links(in: m).isEmpty ? "message" : "message-link"
-        // Le système déplace la pièce jointe : on lui donne une copie de l'icône.
+        // The system moves the attachment: give it a copy of the icon.
         if let iconFile {
             let copy = FileManager.default.temporaryDirectory
                 .appendingPathComponent("tocsin-\(UUID().uuidString).png")
@@ -50,7 +57,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 content.attachments = [attachment]
             }
         }
-        // Le son est joué par l'application (sons Pushover), pas par le système.
+        // The sound is played by the app (Pushover sounds), not by the system.
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: "m-\(m.id)", content: content, trigger: nil))
     }
@@ -81,7 +88,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 }
 
-/// Joue les sons Pushover (téléchargés une fois, puis gardés sur disque).
+/// Plays Pushover sounds (downloaded once, then kept on disk).
 @MainActor
 final class SoundPlayer {
     private let directory: URL
@@ -110,7 +117,7 @@ final class SoundPlayer {
                 try (try await api.download(remote)).write(to: file, options: .atomic)
                 start(file)
             } catch {
-                fallback()  // son personnalisé introuvable ou réseau coupé
+                fallback()  // custom sound not found, or network down
             }
         }
     }
@@ -127,7 +134,7 @@ final class SoundPlayer {
     }
 }
 
-/// Icônes des applications Pushover (téléchargées une fois, puis gardées sur disque).
+/// Pushover application icons (downloaded once, then kept on disk).
 @MainActor @Observable
 final class IconCache {
     private var images: [String: NSImage] = [:]

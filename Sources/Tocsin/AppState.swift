@@ -14,9 +14,9 @@ enum ConnectionState: Equatable {
     case offline
     case connecting
     case connected
-    /// Panne passagère : une nouvelle tentative suit.
+    /// Transient failure: another attempt follows.
     case waiting(String)
-    /// Arrêt définitif : une action de l'utilisateur est requise.
+    /// Permanent stop: user action is required.
     case stopped(String)
     case demo
 }
@@ -30,7 +30,7 @@ struct DaySection: Identifiable {
 @MainActor @Observable
 final class AppState {
     static let shared = AppState()
-    static let version = "0.1.0"
+    static let version = "0.2.0"
     static let listLimit = 3000
 
     let demo: Bool
@@ -44,7 +44,17 @@ final class AppState {
 
     var session: PushoverSession?
     var connection: ConnectionState = .offline
-    var settings: AppSettings { didSet { if settings != oldValue { saveSettings() } } }
+    var settings: AppSettings {
+        didSet {
+            guard settings != oldValue else { return }
+            saveSettings()
+            if settings.language != oldValue.language {
+                applyLanguage()
+                notifier.registerCategories()
+                reload()
+            }
+        }
+    }
 
     var sidebar: SidebarItem? = .inbox {
         didSet {
@@ -76,7 +86,7 @@ final class AppState {
     @ObservationIgnored private var alertPanel: NSPanel?
     @ObservationIgnored var openMainWindow: (() -> Void)?
 
-    // MARK: Démarrage
+    // MARK: Startup
 
     private init() {
         demo = CommandLine.arguments.contains("--demo")
@@ -92,10 +102,10 @@ final class AppState {
         do {
             store = try MessageStore(path: root.appendingPathComponent("tocsin.sqlite").path)
         } catch {
-            fatalError("Impossible d'ouvrir la base \(root.path) : \(error.localizedDescription)")
+            fatalError("Cannot open database in \(root.path): \(error.localizedDescription)")
         }
         archiver = Archiver(directory: root.appendingPathComponent("Archives"))
-        api = PushoverAPI(userAgent: "Tocsin/\(Self.version) (macOS; client Open Client non officiel)")
+        api = PushoverAPI(userAgent: "Tocsin/\(Self.version) (macOS; unofficial Open Client)")
         icons = IconCache(directory: root.appendingPathComponent("icons"), api: api, enabled: !demo)
         sounds = SoundPlayer(directory: root.appendingPathComponent("sounds"), api: api)
         if let raw = store.setting("settings"), let s = try? JSONDecoder().decode(AppSettings.self, from: Data(raw.utf8)) {
@@ -103,6 +113,18 @@ final class AppState {
         } else {
             settings = AppSettings()
         }
+        applyLanguage()
+    }
+
+    /// Applies the language setting: to our own texts now, and to the system-provided ones
+    /// (standard menus, panels, date formats) from the next launch.
+    private func applyLanguage() {
+        if Language(rawValue: settings.language) != nil {
+            UserDefaults.standard.set([settings.language], forKey: "AppleLanguages")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        }
+        Lang.current = Lang.resolve(settings.language)
     }
 
     func start() {
@@ -149,7 +171,7 @@ final class AppState {
     func completeLogin(_ s: PushoverSession) {
         session = s
         if let data = try? JSONEncoder().encode(s), !Keychain.save(data, account: "session") {
-            lastError = "La session n'a pas pu être enregistrée dans le Trousseau : il faudra se reconnecter au prochain lancement."
+            lastError = L("The session could not be saved to the Keychain: you will need to sign in again at next launch.", "La session n'a pas pu être enregistrée dans le Trousseau : il faudra se reconnecter au prochain lancement.")
         }
         notifier.setup()
         connect()
@@ -163,7 +185,7 @@ final class AppState {
         connection = .offline
     }
 
-    // MARK: Connexion temps réel
+    // MARK: Real-time connection
 
     func connect() {
         guard session != nil else { return }
@@ -196,21 +218,21 @@ final class AppState {
                     case "R": break listening
                     case "E":
                         task.cancel()
-                        stop("Pushover a refusé la session. Reconnectez-vous, ou réactivez l'appareil sur pushover.net.")
+                        stop(L("Pushover rejected the session. Sign in again, or re-enable the device on pushover.net.", "Pushover a refusé la session. Reconnectez-vous, ou réactivez l'appareil sur pushover.net."))
                         return
                     case "A":
                         task.cancel()
-                        stop("Cet appareil s'est connecté depuis une autre session ; celle-ci a été fermée.")
+                        stop(L("This device logged in from another session; this one was closed.", "Cet appareil s'est connecté depuis une autre session ; celle-ci a été fermée."))
                         return
                     default: break
                     }
                 }
                 task.cancel(with: .goingAway, reason: nil)
-                backoff = 1  // rechargement demandé par le serveur : reconnexion rapide
+                backoff = 1  // reload requested by the server: reconnect quickly
             } catch PushoverError.rejected(_, let messages) {
                 socket?.cancel()
                 if Task.isCancelled { return }
-                stop(messages.isEmpty ? "Session refusée par Pushover." : messages.joined(separator: " · "))
+                stop(messages.isEmpty ? L("Session rejected by Pushover.", "Session refusée par Pushover.") : messages.joined(separator: " · "))
                 return
             } catch {
                 socket?.cancel()
@@ -222,8 +244,8 @@ final class AppState {
         }
     }
 
-    /// Attend la prochaine trame. Sans trame pendant `timeout` (le serveur envoie un battement
-    /// régulier), la connexion est considérée morte et fermée.
+    /// Waits for the next frame. With no frame for `timeout` (the server sends a regular
+    /// keep-alive), the connection is considered dead and closed.
     private nonisolated static func receive(_ task: URLSessionWebSocketTask, timeout: TimeInterval) async throws -> String {
         try await withThrowingTaskGroup(of: String.self) { group in
             group.addTask {
@@ -236,14 +258,14 @@ final class AppState {
             group.addTask {
                 try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
                 task.cancel()
-                throw PushoverError.transient("Connexion muette, reconnexion.")
+                throw PushoverError.transient(L("Connection silent, reconnecting.", "Connexion muette, reconnexion."))
             }
             defer { group.cancelAll() }
             return try await group.next() ?? ""
         }
     }
 
-    // MARK: Synchronisation
+    // MARK: Sync
 
     func refresh() {
         guard session != nil else { return }
@@ -256,7 +278,7 @@ final class AppState {
         }
     }
 
-    /// Télécharge les messages en attente, les enregistre, puis confirme la réception à Pushover.
+    /// Downloads pending messages, stores them, then confirms reception to Pushover.
     private func sync() async throws {
         guard let s = session, !isSyncing else { return }
         isSyncing = true
@@ -274,16 +296,16 @@ final class AppState {
                 fresh.append(copy)
             } else if m.priority >= 2, let known = store.message(umid: m.umid), !known.acked {
                 if m.acked {
-                    // Acquittée depuis un autre appareil.
+                    // Acknowledged from another device.
                     store.setAcked(umid: m.umid)
                     pendingAlerts.removeAll { $0.umid == m.umid }
                 } else {
-                    // Rappel d'une urgence toujours pas acquittée.
+                    // Reminder for an emergency still not acknowledged.
                     raiseAlert(known, sound: m.sound)
                 }
             }
         }
-        // La base locale est à jour : Pushover peut supprimer ces messages de ses serveurs.
+        // The local database is up to date: Pushover may now delete these messages from its servers.
         if let highest = incoming.map(\.pid).max() {
             try await api.deleteMessages(s, upTo: highest)
         }
@@ -310,9 +332,9 @@ final class AppState {
         updateAlertPanel()
     }
 
-    // MARK: Alertes persistantes
+    // MARK: Persistent alerts
 
-    /// Ferme une alerte persistante. Pour une urgence Pushover, envoie aussi l'acquittement.
+    /// Dismisses a persistent alert. For a Pushover emergency, also sends the acknowledgment.
     func dismissAlert(_ m: Message) {
         pendingAlerts.removeAll { $0.umid == m.umid }
         updateAlertPanel()
@@ -329,7 +351,7 @@ final class AppState {
                 self?.store.setAcked(umid: m.umid)
                 self?.reload()
             } catch {
-                self?.lastError = "Acquittement impossible : \(error.localizedDescription)"
+                self?.lastError = L("Could not acknowledge: \(error.localizedDescription)", "Acquittement impossible : \(error.localizedDescription)")
             }
         }
     }
@@ -343,7 +365,7 @@ final class AppState {
         if alertPanel == nil {
             let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 460, height: 240),
                                 styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
-            panel.title = "Alerte"
+            panel.title = L("Alert", "Alerte")
             panel.level = .floating
             panel.isReleasedWhenClosed = false
             panel.hidesOnDeactivate = false
@@ -356,19 +378,19 @@ final class AppState {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    // MARK: Liste affichée
+    // MARK: Displayed list
 
     var title: String {
         switch sidebar ?? .inbox {
-        case .inbox: return "Réception"
-        case .unread: return "Non lus"
-        case .starred: return "Suivis"
-        case .emergency: return "Urgences"
-        case .archived: return "Archivés"
-        case .all: return "Tous les messages"
+        case .inbox: return L("Inbox", "Réception")
+        case .unread: return L("Unread", "Non lus")
+        case .starred: return L("Starred", "Suivis")
+        case .emergency: return L("Emergencies", "Urgences")
+        case .archived: return L("Archived", "Archivés")
+        case .all: return L("All Messages", "Tous les messages")
         case .app(let aid): return apps.first { $0.aid == aid }?.name ?? "Application"
         case .compressed(let month): return "Archive \(month)"
-        case .compressedAll: return "Archives compressées"
+        case .compressedAll: return L("Compressed Archives", "Archives compressées")
         }
     }
 
@@ -386,7 +408,7 @@ final class AppState {
             compressedCache[month] = items
             return items
         } catch {
-            lastError = "Archive \(month) illisible : \(error.localizedDescription)"
+            lastError = L("Archive \(month) is unreadable: \(error.localizedDescription)", "Archive \(month) illisible : \(error.localizedDescription)")
             return []
         }
     }
@@ -455,10 +477,10 @@ final class AppState {
         NSApp?.dockTile.badgeLabel = unreadTotal > 0 ? String(unreadTotal) : nil
     }
 
-    // MARK: Sélection et actions
+    // MARK: Selection and actions
 
     var selectedMessages: [Message] { messages.filter { selection.contains($0.id) } }
-    /// Identifiants de la sélection qui vivent dans la base (les archives compressées sont en lecture seule).
+    /// Selected ids that live in the database (compressed archives are read-only).
     var editableSelection: Set<Int64> { selection.filter { $0 > 0 } }
 
     private func patch(_ ids: Set<Int64>, _ change: (inout Message) -> Void) {
@@ -473,7 +495,7 @@ final class AppState {
         guard !ids.isEmpty else { return }
         store.setRead(value, ids: Array(ids))
         if value { notifier.remove(ids: Array(ids)) }
-        // Mise à jour sur place : le message ne disparaît pas sous le curseur dans « Non lus ».
+        // In-place update: the message does not vanish under the cursor in “Unread”.
         patch(ids) { $0.read = value }
     }
 
@@ -490,7 +512,7 @@ final class AppState {
         patch(ids) { $0.starred = value }
     }
 
-    /// Recharge la liste après un retrait, en sélectionnant le message voisin pour enchaîner au clavier.
+    /// Reloads the list after a removal, selecting the neighboring message so keyboard triage can continue.
     private func reloadKeepingPosition(removed ids: Set<Int64>) {
         let index = messages.firstIndex { ids.contains($0.id) }
         let single = selection.count == 1 && selection.isSubset(of: ids)
@@ -571,23 +593,23 @@ final class AppState {
         }
     }
 
-    // MARK: Liens
+    // MARK: Links
 
     func open(_ url: URL) {
         let scheme = url.scheme?.lowercased() ?? ""
         if settings.confirmUnusualSchemes && !MessageText.usualSchemes.contains(scheme) {
             let alert = NSAlert()
-            alert.messageText = "Ouvrir ce lien dans une autre application ?"
-            alert.informativeText = "Ce lien (\(scheme):) n'est pas une page web :\n\n\(url.absoluteString)"
-            alert.addButton(withTitle: "Ouvrir")
-            alert.addButton(withTitle: "Annuler")
+            alert.messageText = L("Open this link in another application?", "Ouvrir ce lien dans une autre application ?")
+            alert.informativeText = L("This link (\(scheme):) is not a web page:\n\n\(url.absoluteString)", "Ce lien (\(scheme):) n'est pas une page web :\n\n\(url.absoluteString)")
+            alert.addButton(withTitle: L("Open", "Ouvrir"))
+            alert.addButton(withTitle: L("Cancel", "Annuler"))
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
         let config = NSWorkspace.OpenConfiguration()
         config.activates = !settings.openLinksInBackground
         NSWorkspace.shared.open(url, configuration: config) { [weak self] _, error in
             guard let error else { return }
-            Task { @MainActor in self?.lastError = "Lien impossible à ouvrir : \(error.localizedDescription)" }
+            Task { @MainActor in self?.lastError = L("Could not open link: \(error.localizedDescription)", "Lien impossible à ouvrir : \(error.localizedDescription)") }
         }
     }
 
@@ -601,7 +623,7 @@ final class AppState {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    // MARK: Export et archivage
+    // MARK: Export and archiving
 
     func export(_ items: [Message], format: ExportFormat) {
         guard !items.isEmpty else { return }
@@ -614,11 +636,11 @@ final class AppState {
         do {
             try Exporter.export(items, format: format).write(to: url, options: .atomic)
         } catch {
-            lastError = "Export impossible : \(error.localizedDescription)"
+            lastError = L("Export failed: \(error.localizedDescription)", "Export impossible : \(error.localizedDescription)")
         }
     }
 
-    /// Archivage automatique puis compression des vieux messages, selon les réglages.
+    /// Automatic archiving, then compression of old messages, according to the settings.
     @discardableResult
     func runMaintenance() -> String {
         var archivedCount = 0
@@ -633,14 +655,14 @@ final class AppState {
                 compressedCount = try archiver.compressOld(
                     from: store, before: now.addingTimeInterval(-Double(settings.compressAfterDays) * 86400))
             } catch {
-                lastError = "Compression impossible : \(error.localizedDescription)"
+                lastError = L("Compression failed: \(error.localizedDescription)", "Compression impossible : \(error.localizedDescription)")
             }
         }
         if archivedCount > 0 || compressedCount > 0 {
             compressedCache = [:]
             reload()
         }
-        let report = "\(archivedCount) message(s) archivé(s), \(compressedCount) compressé(s)."
+        let report = L("\(archivedCount) message(s) archived, \(compressedCount) compressed.", "\(archivedCount) message(s) archivé(s), \(compressedCount) compressé(s).")
         maintenanceReport = report
         return report
     }
@@ -652,7 +674,7 @@ final class AppState {
             sidebar = .archived
             reload()
         } catch {
-            lastError = "Restauration impossible : \(error.localizedDescription)"
+            lastError = L("Restore failed: \(error.localizedDescription)", "Restauration impossible : \(error.localizedDescription)")
         }
     }
 

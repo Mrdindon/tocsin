@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppState.shared.start()
     }
 
-    // L'application continue de recevoir les notifications, fenêtre fermée.
+    // The app keeps receiving notifications with its window closed.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 
@@ -17,37 +17,40 @@ struct TocsinApp: App {
     @State private var state = AppState.shared
 
     var body: some Scene {
+        // Reading the language here re-evaluates menus when it changes; `.id` rebuilds each window.
+        let language = state.settings.language
         Window("Tocsin", id: "main") {
             MainView()
                 .environment(state)
                 .frame(minWidth: 860, minHeight: 480)
+                .id(language)
         }
         .defaultSize(width: 1180, height: 720)
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandMenu("Message") {
-                Button("Marquer comme lu / non lu") { state.toggleRead(ids: state.selection) }
+                Button(L("Mark as Read / Unread", "Marquer comme lu / non lu")) { state.toggleRead(ids: state.selection) }
                     .keyboardShortcut("u", modifiers: [.command, .shift])
-                Button("Suivre / ne plus suivre") { state.toggleStar(ids: state.selection) }
+                Button(L("Star / Unstar", "Suivre / ne plus suivre")) { state.toggleStar(ids: state.selection) }
                     .keyboardShortcut("l", modifiers: [.command, .shift])
-                Button("Archiver / désarchiver") { state.toggleArchived(ids: state.selection) }
+                Button(L("Archive / Unarchive", "Archiver / désarchiver")) { state.toggleArchived(ids: state.selection) }
                     .keyboardShortcut("e", modifiers: .command)
-                Button("Ouvrir le lien") { state.openFirstLink(ids: state.selection) }
+                Button(L("Open Link", "Ouvrir le lien")) { state.openFirstLink(ids: state.selection) }
                     .keyboardShortcut("o", modifiers: .command)
                 Divider()
-                Button("Tout marquer comme lu") { state.markAllRead() }
+                Button(L("Mark All as Read", "Tout marquer comme lu")) { state.markAllRead() }
                     .keyboardShortcut("k", modifiers: [.command, .shift])
-                Button("Actualiser") { state.refresh() }
+                Button(L("Refresh", "Actualiser")) { state.refresh() }
                     .keyboardShortcut("r", modifiers: .command)
             }
         }
 
         Settings {
-            SettingsView().environment(state)
+            SettingsView().environment(state).id(language)
         }
 
         MenuBarExtra(isInserted: $state.settings.showMenuBarExtra) {
-            MenuBarView().environment(state)
+            MenuBarView().environment(state).id(language)
         } label: {
             MenuBarLabel().environment(state)
         }
@@ -55,10 +58,10 @@ struct TocsinApp: App {
     }
 }
 
-// MARK: Éléments partagés
+// MARK: Shared pieces
 
 extension Color {
-    /// Couleur d'un attribut HTML `color` : `#rgb`, `#rrggbb` ou un nom courant.
+    /// Color from an HTML `color` attribute: `#rgb`, `#rrggbb` or a common name.
     init?(html value: String) {
         let named: [String: String] = [
             "red": "#ff3b30", "green": "#28a745", "blue": "#007aff", "orange": "#ff9500", "yellow": "#e6b800",
@@ -81,7 +84,7 @@ func priorityColor(_ p: Int) -> Color? {
     }
 }
 
-/// Icône de l'application émettrice, ou une pastille à son initiale en attendant.
+/// Icon of the sending application, or a badge with its initial meanwhile.
 struct AppIconView: View {
     @Environment(AppState.self) private var state
     let icon: String
@@ -143,7 +146,7 @@ struct MenuBarView: View {
             .padding(12)
             Divider()
             if state.recent.isEmpty {
-                Text("Aucun message").foregroundStyle(.secondary).padding(12)
+                Text(L("No messages", "Aucun message")).foregroundStyle(.secondary).padding(12)
             } else {
                 ForEach(state.recent) { m in
                     Button {
@@ -170,14 +173,14 @@ struct MenuBarView: View {
             }
             Divider().padding(.top, 4)
             HStack {
-                Button("Ouvrir Tocsin") {
+                Button(L("Open Tocsin", "Ouvrir Tocsin")) {
                     state.openMainWindow = { openWindow(id: "main") }
                     state.showMainWindow()
                 }
-                Button("Tout marquer lu") { state.markAllRead() }.disabled(state.unreadTotal == 0)
+                Button(L("Mark All Read", "Tout marquer lu")) { state.markAllRead() }.disabled(state.unreadTotal == 0)
                 Spacer()
                 SnoozeMenu()
-                Button("Quitter") { NSApp.terminate(nil) }
+                Button(L("Quit", "Quitter")) { NSApp.terminate(nil) }
             }
             .padding(12)
         }
@@ -191,12 +194,12 @@ struct ConnectionBadge: View {
     var body: some View {
         let (color, text): (Color, String) = {
             switch state.connection {
-            case .connected: return (.green, "Connecté")
-            case .connecting: return (.yellow, "Connexion…")
-            case .waiting(let why): return (.orange, "Hors ligne, nouvel essai : \(why)")
+            case .connected: return (.green, L("Connected", "Connecté"))
+            case .connecting: return (.yellow, L("Connecting…", "Connexion…"))
+            case .waiting(let why): return (.orange, L("Offline, retrying: \(why)", "Hors ligne, nouvel essai : \(why)"))
             case .stopped(let why): return (.red, why)
-            case .offline: return (.gray, "Non connecté")
-            case .demo: return (.purple, "Mode démo (aucune connexion)")
+            case .offline: return (.gray, L("Not signed in", "Non connecté"))
+            case .demo: return (.purple, L("Demo mode (no connection)", "Mode démo (aucune connexion)"))
             }
         }()
         HStack(spacing: 5) {
@@ -214,22 +217,22 @@ struct SnoozeMenu: View {
         let snoozed = state.settings.isSnoozed(at: Date())
         Menu {
             if snoozed, let until = state.settings.snoozeUntil {
-                Text("En pause jusqu'à \(until.formatted(date: .omitted, time: .shortened))")
-                Button("Réactiver les alertes") { state.snooze(minutes: nil) }
+                Text(L("Paused until \(until.formatted(date: .omitted, time: .shortened))", "En pause jusqu'à \(until.formatted(date: .omitted, time: .shortened))"))
+                Button(L("Resume Alerts", "Réactiver les alertes")) { state.snooze(minutes: nil) }
                 Divider()
             }
-            Button("Pause de 30 minutes") { state.snooze(minutes: 30) }
-            Button("Pause d'une heure") { state.snooze(minutes: 60) }
-            Button("Pause de 4 heures") { state.snooze(minutes: 240) }
-            Button("Jusqu'à demain 8 h") { state.snoozeUntilTomorrowMorning() }
+            Button(L("Pause for 30 Minutes", "Pause de 30 minutes")) { state.snooze(minutes: 30) }
+            Button(L("Pause for 1 Hour", "Pause d'une heure")) { state.snooze(minutes: 60) }
+            Button(L("Pause for 4 Hours", "Pause de 4 heures")) { state.snooze(minutes: 240) }
+            Button(L("Until Tomorrow 8 AM", "Jusqu'à demain 8 h")) { state.snoozeUntilTomorrowMorning() }
         } label: {
-            Label("Pause des alertes", systemImage: snoozed ? "bell.slash.fill" : "bell")
+            Label(L("Pause Alerts", "Pause des alertes"), systemImage: snoozed ? "bell.slash.fill" : "bell")
         }
-        .help(snoozed ? "Alertes en pause" : "Mettre les alertes en pause (les urgences passent quand même)")
+        .help(snoozed ? L("Alerts paused", "Alertes en pause") : L("Pause alerts (emergencies still come through)", "Mettre les alertes en pause (les urgences passent quand même)"))
     }
 }
 
-/// Fenêtre flottante des urgences et des alertes persistantes.
+/// Floating window for emergencies and persistent alerts.
 struct AlertPanelView: View {
     @Environment(AppState.self) private var state
 
@@ -247,16 +250,16 @@ struct AlertPanelView: View {
                             }
                             Spacer()
                             if m.needsAck {
-                                Label("Urgence", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.caption.bold())
+                                Label(L("Emergency", "Urgence"), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.caption.bold())
                             }
                         }
                         Text(MessageText.plainText(m)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         HStack {
                             ForEach(MessageText.links(in: m).prefix(2)) { link in
-                                Button(link.title ?? link.url.host ?? "Ouvrir le lien") { state.open(link.url) }
+                                Button(link.title ?? link.url.host ?? L("Open Link", "Ouvrir le lien")) { state.open(link.url) }
                             }
                             Spacer()
-                            Button(m.needsAck ? "Acquitter" : "Fermer") { state.dismissAlert(m) }
+                            Button(m.needsAck ? L("Acknowledge", "Acquitter") : L("Close", "Fermer")) { state.dismissAlert(m) }
                                 .keyboardShortcut(.defaultAction)
                                 .buttonStyle(.borderedProminent)
                                 .tint(m.needsAck ? .red : .accentColor)

@@ -1,148 +1,147 @@
 # Tocsin
 
-> Client macOS natif, libre et non officiel pour recevoir, trier et archiver ses notifications Pushover.
+> A native, open-source, unofficial macOS client to receive, sort and archive your Pushover notifications.
 
-*Unofficial, open-source native macOS client for Pushover notifications: a real three-pane Mac app with
-search, archiving, monthly gzip archives, JSON/CSV/Markdown export, link handling and alert rules.
-The interface is in French for now.*
-
-![Fenêtre principale de Tocsin en mode démo](docs/capture.png)
+![Tocsin main window in demo mode](docs/screenshot.png)
 
 | | |
 |---|---|
-| **État** | première version (0.1.0, 2026-12-12) : interface vérifiée en mode démo, **connexion réelle à Pushover pas encore éprouvée** |
-| **Cible** | macOS 14 ou plus récent (Apple Silicon ou Intel) |
-| **Techno** | Swift 6 / SwiftUI, SwiftPM, SQLite et zlib du système (aucune dépendance externe) |
-| **Licence** | MIT |
-| **Dépôt** | github.com/Mrdindon/tocsin (public) |
+| **Status** | early release (0.2.0, 2026-12-12): interface checked in demo mode, **live connection to Pushover not yet battle-tested** |
+| **Target** | macOS 14 or later (Apple Silicon or Intel) |
+| **Languages** | English and French (follows the system, or forced in Settings) |
+| **Tech** | Swift 6 / SwiftUI, SwiftPM, system SQLite and zlib (no external dependency) |
+| **License** | MIT |
 
-**Tocsin est un client « Open Client » non officiel. Il n'est ni publié ni pris en charge par Pushover.**
-Il utilise l'[Open Client API](https://pushover.net/api/client) et demande, comme tout client de bureau,
-une licence Pushover pour ordinateur (essai de 30 jours, puis achat sur <https://pushover.net/>).
-Comptes et licences se gèrent uniquement sur pushover.net.
+**Tocsin is an unofficial Open Client. It is not released or supported by Pushover.**
+It uses the [Open Client API](https://pushover.net/api/client) and, like any desktop client, requires a
+Pushover for Desktop license (30-day trial, then purchase on <https://pushover.net/>). Accounts and
+licenses are managed on pushover.net only.
 
-## But
+## Why
 
-L'application Pushover pour Mac est l'application iPad emballée : le défilement à la souris y est pénible
-et il n'y a ni recherche sérieuse, ni archivage, ni export. Tocsin la remplace par une application Mac à
-trois colonnes (boîtes et applications, liste, détail). Le nom vient de la sonnerie de cloche qui alertait
-autrefois un village.
+The Pushover app for Mac is the iPad app in a wrapper: scrolling with a mouse is painful, and there is no
+real search, archiving or export. Tocsin replaces it with a proper three-pane Mac app (mailboxes and
+applications, list, detail). A *tocsin* is the bell that used to be rung to warn a village.
 
-- **Liste native** : défilement à la souris ou au pavé, navigation au clavier, sélection multiple,
-  recherche instantanée, regroupement par jour, compteurs de non lus par application.
-- **Archivage** : manuel, ou automatique après N jours ; les messages archivés restent cherchables.
-- **Compression** : les vieux messages archivés sortent de la base vers un fichier gzip par mois
-  (`AAAA-MM.jsonl.gz`), toujours consultables dans l'app (lecture seule) et restaurables.
-- **Export** : sélection ou liste affichée, en JSON, CSV ou Markdown.
-- **Liens** : URL du texte cliquables, HTML de Pushover interprété, liste des liens du message avec
-  l'adresse réelle toujours visible, copie, ouverture en arrière-plan, confirmation avant d'ouvrir un lien
-  qui n'est pas une page web (`ssh://`, `vnc://`…).
-- **Alertes** : règles (application, texte ou expression régulière, priorité → silence, bannière seule,
-  bannière et son, alerte persistante ; marquer lu ou archiver à l'arrivée ; son imposé), sourdine par
-  application, plage Ne pas déranger, pause temporaire, sons Pushover.
-- **Urgences (priorité 2)** : fenêtre flottante jusqu'à l'acquittement, transmis à Pushover (arrête les
-  rappels sur tous les appareils). Ni la sourdine, ni la pause, ni Ne pas déranger ne les bloquent.
-- **Barre des menus** : compteur de non lus, derniers messages, pause des alertes.
+- **Native list**: mouse and trackpad scrolling, keyboard navigation, multiple selection, instant search,
+  grouping by day, unread counters per application.
+- **Archiving**: manual, or automatic after N days; archived messages stay searchable.
+- **Compression**: old archived messages move out of the database into one gzip file per month
+  (`YYYY-MM.jsonl.gz`), still viewable in the app (read-only) and restorable.
+- **Export**: the selection or the displayed list, as JSON, CSV or Markdown.
+- **Links**: clickable URLs, Pushover HTML rendered, a list of the message's links with the real address
+  always visible, copy, open in the background, confirmation before opening a link that is not a web
+  page (`ssh://`, `vnc://`…).
+- **Alerts**: rules (application, text or regular expression, priority → silent, banner only, banner and
+  sound, persistent alert; mark as read or archive on arrival; forced sound), per-application mute,
+  Do Not Disturb schedule, temporary pause, Pushover sounds.
+- **Emergencies (priority 2)**: floating window until acknowledged; the acknowledgment is sent to Pushover
+  (which stops the reminders on every device). Mute, pause and Do Not Disturb never block them.
+- **Menu bar**: unread counter, latest messages, alert pause.
 
-## Installation
+## Install
 
-Xcode n'est pas nécessaire : les Command Line Tools suffisent (`xcode-select --install`).
+Xcode is not required: the Command Line Tools are enough (`xcode-select --install`).
 
 ```sh
 git clone https://github.com/Mrdindon/tocsin.git
 cd tocsin
-scripts/build-app.sh install      # compile et installe ~/Applications/Tocsin.app
+scripts/build-app.sh install      # builds and installs /Applications/Tocsin.app
 ```
 
-Pour essayer sans compte, avec des données fictives et aucune connexion :
+To try it without an account, with made-up data and no connection:
 
 ```sh
-open -n ~/Applications/Tocsin.app --args --demo
+open -n /Applications/Tocsin.app --args --demo
 ```
 
-Il n'y a pas de binaire publié : l'application se compile sur place et reçoit une signature locale (ad hoc).
+There is no published binary: the app is built locally and gets a local (ad hoc) signature.
 
-## Utilisation
+## Usage
 
-Premier lancement : saisir le courriel et le mot de passe Pushover (et le code de validation en deux
-étapes si le compte en a un), puis choisir un nom d'appareil. Tocsin devient un appareil de plus sur le
-compte ; l'application officielle peut rester installée à côté.
+First launch: enter your Pushover email and password (and the two-factor code if the account has one),
+then pick a device name. Tocsin becomes one more device on the account; the official app can stay
+installed next to it.
 
-| Raccourci | Action |
+| Shortcut | Action |
 |---|---|
-| ⇧⌘U | Marquer comme lu / non lu |
-| ⇧⌘L | Suivre / ne plus suivre |
-| ⌘E ou ⌫ | Archiver |
-| ⌘O, Entrée ou double-clic | Ouvrir le premier lien du message |
-| ⇧⌘K | Tout marquer comme lu |
-| ⌘R | Actualiser |
-| ⌘, | Réglages (alertes, règles, archivage) |
+| ⇧⌘U | Mark as read / unread |
+| ⇧⌘L | Star / unstar |
+| ⌘E or ⌫ | Archive |
+| ⌘O, Return or double-click | Open the first link of the message |
+| ⇧⌘K | Mark all as read |
+| ⌘R | Refresh |
+| ⌘, | Settings (language, alerts, rules, archiving) |
 
-Un clic droit sur un message donne ses liens, la copie, l'export et la sourdine de son application.
+Right-clicking a message gives its links, copy, export, and muting of its application.
 
-### Comment une alerte est décidée
+### How an alert is decided
 
-À l'arrivée d'un message, dans l'ordre :
+When a message arrives, in order:
 
-1. La priorité Pushover fixe le comportement de base : minimale (rien), basse (bannière sans son),
-   normale et haute (bannière et son), urgence (fenêtre persistante jusqu'à l'acquittement).
-2. Une application en sourdine ne produit ni bannière ni son.
-3. La première règle active qui correspond remplace ce qui précède.
-4. La pause et Ne pas déranger coupent le reste, sauf les priorités réglées pour passer outre.
-5. Un message reçu avec plus de 10 minutes de retard (Mac en veille) est rangé sans bruit.
+1. The Pushover priority sets the base behavior: lowest (nothing), low (banner without sound), normal and
+   high (banner and sound), emergency (persistent window until acknowledged).
+2. A muted application produces neither banner nor sound.
+3. The first enabled rule that matches overrides the above.
+4. Pause and Do Not Disturb silence the rest, except priorities configured to bypass them.
+5. A message received more than 10 minutes late (Mac asleep) is filed quietly.
 
-Une urgence non acquittée traverse les étapes 2, 4 et 5. Seule une règle écrite pour elle peut la faire taire.
+An unacknowledged emergency goes through steps 2, 4 and 5 untouched. Only a rule written for it can silence it.
 
-## Données et vie privée
+## Data and privacy
 
-- Tout reste sur le Mac : `~/Library/Application Support/Tocsin/` (`tocsin.sqlite`, `Archives/`, `icons/`,
-  `sounds/`). La variable `TOCSIN_HOME` désigne un autre dossier.
-- Le mot de passe sert une seule fois, envoyé à `api.pushover.net`, et n'est pas conservé. Le jeton de
-  session va dans le Trousseau macOS (service `com.github.mrdindon.tocsin`).
-- Tocsin ne parle qu'aux serveurs de Pushover (`api.pushover.net`, `client.pushover.net`). Aucune
-  télémétrie, aucun autre service.
-- Lire une archive sans l'application : `zcat Archives/2026-05.jsonl.gz | jq .`
+- Everything stays on the Mac: `~/Library/Application Support/Tocsin/` (`tocsin.sqlite`, `Archives/`,
+  `icons/`, `sounds/`). The `TOCSIN_HOME` variable points to another folder.
+- The password is used once, sent to `api.pushover.net`, and is not kept. The session token goes into the
+  macOS Keychain (service `com.github.mrdindon.tocsin`).
+- Tocsin only talks to Pushover's servers (`api.pushover.net`, `client.pushover.net`). No telemetry, no
+  other service.
+- Reading an archive without the app: `zcat Archives/2026-05.jsonl.gz | jq .`
 
-## Limites connues
+## Known limitations
 
-- **L'historique commence à l'installation.** Pushover supprime un message de ses serveurs dès que
-  l'appareil en confirme la réception : les notifications reçues avant par un autre client ne peuvent pas
-  être importées, et un message supprimé dans Tocsin est perdu.
-- La connexion réelle (ouverture de session, WebSocket, bannières, sons, acquittement) suit la
-  documentation de l'API mais n'a pas encore été éprouvée sur un vrai compte. Les retours sont bienvenus.
-- La signature est locale : après une recompilation, macOS peut redemander l'accès au Trousseau et
-  l'autorisation des notifications.
-- Pas encore pris en charge : pièces jointes (images), synchronisation de l'état lu entre appareils
-  (l'API Open Client ne les expose pas), interface en anglais.
+- **History starts at installation.** Pushover deletes a message from its servers as soon as the device
+  confirms reception: notifications received earlier by another client cannot be imported, and a message
+  deleted in Tocsin is gone.
+- The live connection (login, WebSocket, banners, sounds, acknowledgment) follows the API documentation
+  but has not been battle-tested on real accounts yet. Feedback is welcome.
+- The signature is local: after a rebuild, macOS may ask again for Keychain access and notification
+  permission.
+- Not supported yet: attachments (images) and read-state sync between devices (the Open Client API does
+  not expose them).
 
-## Contenu
+## Layout
 
-| Chemin | Rôle |
+| Path | Role |
 |---|---|
-| `Package.swift` | Paquet SwiftPM : bibliothèque `TocsinCore`, application `Tocsin`, tests `tocsin-selftest`. |
-| `Sources/TocsinCore/` | Cœur sans interface : `MessageStore` (SQLite), `Archiver` et `Gzip` (archives mensuelles), `Alerts` (règles et décision d'alerte), `MessageText` (HTML et liens), `Exporter`, `PushoverAPI` et `Keychain`. |
-| `Sources/Tocsin/` | Application SwiftUI : `AppState` (synchronisation, WebSocket, actions), `Services` (bannières, sons, icônes), vues, données du mode démo. |
-| `Sources/tocsin-selftest/` | Tests exécutables du cœur (XCTest n'est pas fourni par les Command Line Tools seuls). |
-| `scripts/build-app.sh` | Compile, assemble `Tocsin.app` (icône, `Info.plist`, signature ad hoc), installe sur demande. |
-| `scripts/make-icon.swift` | Dessine l'icône de l'application. |
-| `CLAUDE.md` | Consignes pour travailler sur le projet avec Claude Code. |
+| `Package.swift` | SwiftPM package: `TocsinCore` library, `Tocsin` app, `tocsin-selftest` tests. |
+| `Sources/TocsinCore/` | UI-free core: `MessageStore` (SQLite), `Archiver` and `Gzip` (monthly archives), `Alerts` (rules and alert decision), `MessageText` (HTML and links), `Exporter`, `PushoverAPI` and `Keychain`, `Lang` (English/French texts). |
+| `Sources/Tocsin/` | SwiftUI app: `AppState` (sync, WebSocket, actions), `Services` (banners, sounds, icons), views, demo data. |
+| `Sources/tocsin-selftest/` | Executable tests for the core (XCTest is not shipped with the Command Line Tools alone). |
+| `scripts/build-app.sh` | Builds, assembles `Tocsin.app` (icon, `Info.plist`, ad hoc signature), installs on request. |
+| `scripts/make-icon.swift` | Draws the app icon. |
+| `CLAUDE.md` | Guidelines for working on the project with Claude Code. |
 
-## Développement
+## Development
 
 ```sh
 swift build --scratch-path ~/Library/Caches/Tocsin-build
-~/Library/Caches/Tocsin-build/debug/tocsin-selftest        # 78 vérifications du cœur
+~/Library/Caches/Tocsin-build/debug/tocsin-selftest        # 89 checks on the core
 ```
 
-Toute logique testable vit dans `TocsinCore`, sans SwiftUI ni AppKit, et reçoit une vérification dans
-`Sources/tocsin-selftest/main.swift`. Pour vérifier une fenêtre sans compte, lancer le binaire avec
-`--demo` et `TOCSIN_DEMO_SHOW=settings:general|alerts|rules|archive` ou `alert`.
+All testable logic lives in `TocsinCore`, without SwiftUI or AppKit, and gets a check in
+`Sources/tocsin-selftest/main.swift`. To inspect a window without an account, run the binary with
+`--demo` and `TOCSIN_DEMO_SHOW=settings:general|alerts|rules|archive` or `alert`; add
+`-AppleLanguages "(fr)"` or `"(en)"` to force a language.
 
-Règles de distribution de Pushover, à respecter dans toute contribution : pas de logo Pushover comme
-icône, pas « Pushover » dans le nom de l'application, mention « non officiel » visible, aucune donnée de
-compte hors de l'ordinateur de l'utilisateur.
+Every user-facing string is written inline in both languages: `L("English", "Français")`.
 
-## Historique
+Pushover's distribution guidelines, to be respected in any contribution: no Pushover logo as the icon, no
+"Pushover" in the application name, a visible "unofficial" notice, and no account data outside the
+user's own computer.
 
-- 2026-12-12 : version 0.1.0. Cœur couvert par 78 vérifications ; fenêtre principale, réglages, connexion
-  et alerte d'urgence vérifiés à l'écran en mode démo.
+## History
+
+- 2026-12-12, 0.2.0: bilingual interface (English/French), documentation and code comments in English.
+- 2026-12-12, 0.1.0: first version. Core covered by executable checks; main window, settings, login and
+  emergency alert checked on screen in demo mode.

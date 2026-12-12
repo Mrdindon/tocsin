@@ -1,6 +1,6 @@
 import Foundation
 
-/// Un fragment de texte mis en forme, indépendant de toute bibliothèque d'interface.
+/// A run of formatted text, independent of any UI framework.
 public struct TextSpan: Equatable, Sendable {
     public var text: String
     public var bold = false
@@ -15,15 +15,15 @@ public struct LinkItem: Identifiable, Hashable, Sendable {
     public var url: URL
     public var title: String?
     public var id: String { url.absoluteString }
-    /// Vrai si le lien ouvre autre chose qu'une page web ou un courriel.
+    /// True when the link opens something other than a web page or an email.
     public var isUnusualScheme: Bool { !MessageText.usualSchemes.contains(url.scheme?.lowercased() ?? "") }
 }
 
-/// Mise en forme et extraction des liens d'une notification.
+/// Formatting and link extraction for a notification.
 public enum MessageText {
     public static let usualSchemes: Set<String> = ["http", "https", "mailto"]
 
-    /// Fragments à afficher : HTML Pushover interprété si besoin, URL nues rendues cliquables.
+    /// Runs to display: Pushover HTML parsed when needed, bare URLs made clickable.
     public static func spans(for m: Message) -> [TextSpan] {
         linkify(m.html ? parseHTML(m.body) : [TextSpan(m.body)])
     }
@@ -32,7 +32,7 @@ public enum MessageText {
         m.html ? parseHTML(m.body).map(\.text).joined() : m.body
     }
 
-    /// Tous les liens d'un message : l'URL supplémentaire d'abord, puis ceux du texte, sans doublon.
+    /// All links of a message: the supplementary URL first, then those in the text, de-duplicated.
     public static func links(in m: Message) -> [LinkItem] {
         var out: [LinkItem] = []
         var seen = Set<String>()
@@ -55,7 +55,7 @@ public enum MessageText {
         return u
     }
 
-    // MARK: URL nues
+    // MARK: Bare URLs
 
     private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
 
@@ -91,7 +91,7 @@ public enum MessageText {
         return out
     }
 
-    // MARK: Sous-ensemble HTML de Pushover (<b> <i> <u> <font color> <a href>)
+    // MARK: Pushover HTML subset (<b> <i> <u> <font color> <a href>)
 
     public static func parseHTML(_ html: String) -> [TextSpan] {
         var out: [TextSpan] = []
@@ -132,7 +132,7 @@ public enum MessageText {
                         flush()
                         if closing { _ = links.popLast() } else { links.append(attribute("href", in: body).flatMap { url(from: decodeEntities($0)) }) }
                     case "br": text.append("\n")
-                    default: break  // balise inconnue : ignorée, son contenu reste affiché
+                    default: break  // unknown tag: dropped, its content is still displayed
                     }
                     i = html.index(after: close)
                     continue

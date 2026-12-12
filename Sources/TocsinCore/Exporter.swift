@@ -51,13 +51,13 @@ public enum Exporter {
     }
 
     static func csv(_ messages: [Message]) -> Data {
-        var lines = ["date,application,titre,message,priorite,url,titre_url,lu,suivi,archive,umid"]
+        var lines = ["date,app,title,message,priority,url,url_title,read,starred,archived,umid"]
         for m in messages {
             let fields = [iso(m), m.app, m.title, MessageText.plainText(m), String(m.priority), m.url ?? "", m.urlTitle ?? "",
                           m.read ? "1" : "0", m.starred ? "1" : "0", m.archived ? "1" : "0", m.umid]
             lines.append(fields.map(csvField).joined(separator: ","))
         }
-        // BOM UTF-8 : Excel et Numbers reconnaissent ainsi les accents.
+        // UTF-8 BOM so that Excel and Numbers detect the encoding.
         return Data([0xEF, 0xBB, 0xBF]) + Data(lines.joined(separator: "\r\n").utf8)
     }
 
@@ -76,7 +76,7 @@ public enum Exporter {
             }
             let title = m.title.isEmpty ? "" : " — \(m.title)"
             out += "- **\(time.string(from: m.when)) · \(m.app)\(title)**"
-            if m.priority != 0 { out += " _(priorité \(Priority.label(m.priority).lowercased()))_" }
+            if m.priority != 0 { out += L(" _(\(Priority.label(m.priority).lowercased()) priority)_", " _(priorité \(Priority.label(m.priority).lowercased()))_") }
             out += "\n"
             for line in MessageText.plainText(m).split(separator: "\n", omittingEmptySubsequences: false) {
                 out += "  \(line)  \n"
