@@ -390,6 +390,8 @@ struct MessageDetail: View {
                     .lineSpacing(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
+                picture(m)
+
                 if !links.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(links.count == 1 ? L("Link", "Lien") : L("Links (\(links.count))", "Liens (\(links.count))")).font(.headline)
@@ -402,6 +404,48 @@ struct MessageDetail: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .id(m.id)
+        .task(id: m.umid) {
+            // A message received before its image source was set up, or while the server was away.
+            if state.imageSource(for: m) != nil, state.attachments.file(m.umid) == nil,
+               state.attachments.status[m.umid] == nil {
+                await state.fetchImage(for: m)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func picture(_ m: Message) -> some View {
+        if let image = state.attachments.image(m.umid) {
+            Image(nsImage: image)
+                .resizable().scaledToFit()
+                .frame(maxWidth: 640, maxHeight: 440)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .onTapGesture(count: 2) { state.openAttachment(m) }
+                .contextMenu {
+                    Button(L("Open Picture", "Ouvrir l'image")) { state.openAttachment(m) }
+                    Button(L("Copy Picture", "Copier l'image")) { state.copyAttachment(m) }
+                    Button(L("Show in Finder", "Afficher dans le Finder")) { state.revealAttachment(m) }
+                }
+                .help(L("Double-click to open the picture", "Double-cliquez pour ouvrir l'image"))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else if state.imageSource(for: m) != nil {
+            switch state.attachments.status[m.umid] {
+            case .loading:
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(L("Fetching the alert picture…", "Récupération de l'image de l'alerte…"))
+                }
+                .font(.callout).foregroundStyle(.secondary)
+            case .failed(let why):
+                HStack(spacing: 8) {
+                    Label(L("No picture: \(why)", "Pas d'image : \(why)"), systemImage: "photo")
+                        .font(.callout).foregroundStyle(.secondary)
+                    Button(L("Retry", "Réessayer")) { Task { await state.fetchImage(for: m) } }.controlSize(.small)
+                }
+            case nil:
+                EmptyView()
+            }
+        }
     }
 
     private func tag(_ text: String, _ color: Color) -> some View {

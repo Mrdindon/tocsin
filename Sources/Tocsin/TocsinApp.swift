@@ -4,7 +4,15 @@ import TocsinCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let atLogin = event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         AppState.shared.start()
+        // The system sometimes relaunches the app without its window (for instance after it was
+        // quit while reduced to the menu bar). Opened by hand, Tocsin always shows its window;
+        // opened at login, it starts reduced when that option is on.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            AppState.shared.settleAfterLaunch(atLogin: atLogin)
+        }
     }
 
     // The app keeps receiving notifications with its window closed.

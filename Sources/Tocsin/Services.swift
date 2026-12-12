@@ -39,7 +39,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         ])
     }
 
-    func post(_ m: Message, iconFile: URL?) {
+    func post(_ m: Message, iconFile: URL?, imageFile: URL? = nil) {
         guard ready else { return }
         let content = UNMutableNotificationContent()
         content.title = m.displayTitle
@@ -48,12 +48,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.threadIdentifier = m.aid
         content.userInfo = ["mid": NSNumber(value: m.id)]
         content.categoryIdentifier = MessageText.links(in: m).isEmpty ? "message" : "message-link"
-        // The system moves the attachment: give it a copy of the icon.
-        if let iconFile {
+        // The system moves the attachment: give it a copy. The message's picture wins over the icon.
+        if let source = imageFile ?? iconFile {
             let copy = FileManager.default.temporaryDirectory
-                .appendingPathComponent("tocsin-\(UUID().uuidString).png")
-            if (try? FileManager.default.copyItem(at: iconFile, to: copy)) != nil,
-               let attachment = try? UNNotificationAttachment(identifier: "icon", url: copy) {
+                .appendingPathComponent("tocsin-\(UUID().uuidString).\(source.pathExtension)")
+            if (try? FileManager.default.copyItem(at: source, to: copy)) != nil,
+               let attachment = try? UNNotificationAttachment(identifier: "picture", url: copy) {
                 content.attachments = [attachment]
             }
         }
@@ -181,5 +181,96 @@ final class IconCache {
             try? data.write(to: file, options: .atomic)
             images[icon] = image
         }
+    }
+}
+
+/// Pictures fetched for messages (camera alerts), kept on disk next to the database.
+@MainActor @Observable
+final class AttachmentStore {
+    enum Status: Equatable {
+        case loading
+        case failed(String)
+    }
+
+    private(set) var status: [String: Status] = [:]
+    /// Bumped whenever a picture is added or removed, so that views refresh.
+    private(set) var revision = 0
+    @ObservationIgnored private var images: [String: NSImage] = [:]
+    @ObservationIgnored private var inFlight: [String: Task<URL?, Never>] = [:]
+    @ObservationIgnored let directory: URL
+
+    init(directory: URL) {
+        self.directory = directory
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    private func path(_ umid: String) -> URL? {
+        let safe = safeName(umid)
+        return safe.isEmpty ? nil : directory.appendingPathComponent(safe + ".jpg")
+    }
+
+    func file(_ umid: String) -> URL? {
+        guard let f = path(umid), FileManager.default.fileExists(atPath: f.path) else { return nil }
+        return f
+    }
+
+    func image(_ umid: String) -> NSImage? {
+        _ = revision
+        if let image = images[umid] { return image }
+        guard let f = file(umid), let image = NSImage(contentsOf: f) else { return nil }
+        if images.count > 40 { images.removeAll() }
+        images[umid] = image
+        return image
+    }
+
+    @discardableResult
+    func save(_ data: Data, umid: String) -> URL? {
+        guard let f = path(umid), NSImage(data: data) != nil, (try? data.write(to: f, options: .atomic)) != nil else { return nil }
+        images[umid] = nil
+        status[umid] = nil
+        revision += 1
+        return f
+    }
+
+    /// Fetches the picture of a message once, whoever asks: later callers wait for the same request.
+    func fetch(umid: String, work: @escaping @Sendable () async throws -> Data) async -> URL? {
+        if let f = file(umid) { return f }
+        if let running = inFlight[umid] { return await running.value }
+        status[umid] = .loading
+        let task = Task { [weak self] () -> URL? in
+            do {
+                let data = try await work()
+                guard let f = self?.save(data, umid: umid) else { throw BlueIrisError.notAnImage }
+                return f
+            } catch {
+                self?.status[umid] = .failed(error.localizedDescription)
+                return nil
+            }
+        }
+        inFlight[umid] = task
+        let result = await task.value
+        inFlight[umid] = nil
+        return result
+    }
+
+    func remove(umids: [String]) {
+        for umid in umids {
+            guard let f = file(umid) else { continue }
+            try? FileManager.default.removeItem(at: f)
+            images[umid] = nil
+            status[umid] = nil
+        }
+        revision += 1
+    }
+
+    var totalSize: Int64 {
+        _ = revision
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        return files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+    }
+
+    var count: Int {
+        _ = revision
+        return ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).filter { $0.hasSuffix(".jpg") }.count
     }
 }

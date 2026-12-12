@@ -286,5 +286,69 @@ do {
     Lang.current = .en
 }
 
+// --- Pictures from a Blue Iris server
+do {
+    var m = Message(umid: "bi1")
+    m.url = "blueiris://?camera=Front%20Door&alerts"
+    check(BlueIris.camera(in: m) == "Front Door", "camera name read from the notification link")
+    m.url = "blueiris://?alerts&CAMERA=Porch"
+    check(BlueIris.camera(in: m) == "Porch", "camera name: any position, any case")
+    m.url = "https://example.com/?camera=Porch"
+    check(BlueIris.camera(in: m) == nil, "camera name: only in blueiris links")
+    m.url = nil
+    check(BlueIris.camera(in: m) == nil, "camera name: no link")
+
+    check(BlueIris.base(" 192.0.2.10:81/ ")?.absoluteString == "http://192.0.2.10:81", "server address: scheme added, slash removed")
+    check(BlueIris.base("https://cams.example.com")?.absoluteString == "https://cams.example.com", "server address: https kept")
+    check(BlueIris.base("") == nil && BlueIris.base("ftp://example.com") == nil, "server address: invalid rejected")
+    // MD5("user:abc:secret"), computed with `md5 -s`.
+    check(BlueIris.loginResponse(user: "user", session: "abc", password: "secret") == "36b8080eb4672232963d1b52f036e620", "login challenge answer")
+
+    let list: [[String: Any]] = [
+        ["camera": "Porch", "path": "@300.bvr", "date": 1_000_500],
+        ["camera": "Porch", "path": "@200.bvr", "date": 1_000_098],
+        ["camera": "Porch", "path": "@100.bvr", "date": 1_000_040],
+        ["camera": "Garden", "path": "@150.bvr", "date": 1_000_100],
+    ]
+    check(BlueIris.pickAlert(list, camera: "porch", near: 1_000_100) == "@200.bvr", "alert picked: closest for that camera")
+    check(BlueIris.pickAlert(list, camera: "Porch", near: 1_000_900) == nil, "alert picked: none when too far")
+    check(BlueIris.pickAlert(list, camera: "Porch", near: 1_000_450) == "@300.bvr", "alert picked: slightly after the notification")
+    check(BlueIris.pickAlert([], camera: "Porch", near: 1) == nil, "alert picked: empty list")
+    check(BlueIris.isImage(Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00])) && !BlueIris.isImage(Data("<html>".utf8)), "picture recognised")
+
+    var source = ImageSource()
+    check(!source.isUsable, "image source: incomplete")
+    source.aid = "cam"; source.baseURL = "192.0.2.10:81"
+    check(source.isUsable, "image source: usable")
+    var settings = AppSettings()
+    settings.imageSources = [source]
+    let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+    check(back.imageSources == [source], "image sources saved with the settings")
+    check(!String(decoding: try JSONEncoder().encode(settings), as: UTF8.self).lowercased().contains("password"), "no password in the settings")
+}
+
+// --- Manual check against a server: tocsin-selftest --blueiris <address> <user> <camera> <unix time> [output.jpg]
+// (password read from the TOCSIN_BI_PASSWORD environment variable)
+let arguments = CommandLine.arguments
+if arguments.count >= 6, arguments[1] == "--blueiris" {
+    var source = ImageSource()
+    source.aid = "manual"; source.baseURL = arguments[2]; source.username = arguments[3]
+    let password = ProcessInfo.processInfo.environment["TOCSIN_BI_PASSWORD"] ?? ""
+    let done = DispatchSemaphore(value: 0)
+    Task {
+        do {
+            let client = try BlueIrisClient(source: source, password: password, userAgent: "Tocsin-selftest")
+            let data = try await client.alertImage(camera: arguments[4], at: Int64(arguments[5]) ?? 0)
+            if arguments.count > 6 { try data.write(to: URL(fileURLWithPath: arguments[6])) }
+            print("Blue Iris: picture received, \(data.count) bytes")
+        } catch {
+            print("Blue Iris: \(error.localizedDescription)")
+            failures += 1
+        }
+        done.signal()
+    }
+    done.wait()
+}
+
 print(failures == 0 ? "OK: \(checks) checks passed" : "\(failures) failure(s) out of \(checks)")
 exit(failures == 0 ? 0 : 1)

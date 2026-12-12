@@ -85,6 +85,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     // Links
     public var openLinksInBackground = false
     public var confirmUnusualSchemes = true
+    // Pictures
+    /// Servers asked for the picture of a notification (the password is in the Keychain).
+    public var imageSources: [ImageSource] = []
 
     public init() {}
 
@@ -114,6 +117,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         compressAfterDays = get(.compressAfterDays, compressAfterDays)
         openLinksInBackground = get(.openLinksInBackground, openLinksInBackground)
         confirmUnusualSchemes = get(.confirmUnusualSchemes, confirmUnusualSchemes)
+        imageSources = get(.imageSources, imageSources)
     }
 
     public func isSnoozed(at now: Date) -> Bool { snoozeUntil.map { $0 > now } ?? false }

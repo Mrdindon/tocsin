@@ -30,7 +30,7 @@ struct DaySection: Identifiable {
 @MainActor @Observable
 final class AppState {
     static let shared = AppState()
-    static let version = "0.3.1"
+    static let version = "0.4.0"
     static let listLimit = 3000
 
     let demo: Bool
@@ -40,7 +40,10 @@ final class AppState {
     let api: PushoverAPI
     let icons: IconCache
     let sounds: SoundPlayer
+    let attachments: AttachmentStore
     let notifier = Notifier()
+    /// Demo only: password of the test image server (the Keychain is never touched in demo mode).
+    @ObservationIgnored private var demoImagePassword: String?
 
     var session: PushoverSession?
     var connection: ConnectionState = .offline
@@ -110,6 +113,7 @@ final class AppState {
         api = PushoverAPI(userAgent: "Tocsin/\(Self.version) (macOS; unofficial Open Client)")
         icons = IconCache(directory: root.appendingPathComponent("icons"), api: api, enabled: !demo)
         sounds = SoundPlayer(directory: root.appendingPathComponent("sounds"), api: api)
+        attachments = AttachmentStore(directory: root.appendingPathComponent("attachments"))
         if let raw = store.setting("settings"), let s = try? JSONDecoder().decode(AppSettings.self, from: Data(raw.utf8)) {
             settings = s
         } else {
@@ -134,6 +138,17 @@ final class AppState {
         if demo {
             Demo.seed(store: store, archiver: archiver)
             settings.rules = Demo.rules()
+            // TOCSIN_DEMO_BI="address|user|password" points demo mode at a test image server.
+            let hook = (ProcessInfo.processInfo.environment["TOCSIN_DEMO_BI"] ?? "").components(separatedBy: "|")
+            var source = Demo.imageSource()
+            if hook.count == 3 {
+                source.baseURL = hook[0]
+                source.username = hook[1]
+                demoImagePassword = hook[2]
+            } else {
+                Demo.seedPictures(store: store, attachments: attachments)
+            }
+            settings.imageSources = [source]
             connection = .demo
         } else if let data = Keychain.load(account: "session"),
                   let s = try? JSONDecoder().decode(PushoverSession.self, from: data) {
@@ -173,7 +188,7 @@ final class AppState {
                 self?.showMainWindow()
             }
         }
-        if demo, let sample = messages.first(where: { $0.html }) { selection = [sample.id] }
+        if demo, let sample = messages.first(where: { Demo.show == "image" ? $0.aid == "cam" : $0.html }) { selection = [sample.id] }
         if demo, Demo.show == "alert", var urgent = messages.first(where: { $0.priority >= 2 }) {
             urgent.acked = false
             raiseAlert(urgent, sound: nil, playSound: false)
@@ -346,12 +361,113 @@ final class AppState {
         let d = AlertEngine.decide(m, settings: settings)
         if d.markRead { store.setRead(true, ids: [m.id]) }
         if d.archive { store.setArchived(true, ids: [m.id]) }
-        if d.banner { notifier.post(m, iconFile: icons.cachedFile(m.icon)) }
+        // Only a message that just arrived is worth a request now; older ones fetch their picture when shown.
+        let wantsPicture = imageSource(for: m) != nil && Date().timeIntervalSince1970 - Double(m.date) < 600
+        if wantsPicture {
+            // The banner waits a few seconds for its picture, never longer.
+            let fetch = Task { await self.fetchImage(for: m, attempts: 4) }
+            if d.banner {
+                Task { [weak self] in
+                    let picture = await AppState.first(of: fetch, within: 6)
+                    guard let self else { return }
+                    self.notifier.post(m, iconFile: self.icons.cachedFile(m.icon), imageFile: picture)
+                }
+            }
+        } else if d.banner {
+            notifier.post(m, iconFile: icons.cachedFile(m.icon))
+        }
         if d.persistent {
             raiseAlert(m, sound: d.soundName, playSound: d.sound)
         } else if d.sound {
             sounds.play(d.soundName ?? settings.defaultSound)
         }
+    }
+
+    // MARK: Pictures (image sources)
+
+    /// The server to ask for this message's picture, when one is configured for its application.
+    func imageSource(for m: Message) -> ImageSource? {
+        guard BlueIris.camera(in: m) != nil else { return nil }
+        return settings.imageSources.first { $0.isUsable && $0.aid == m.aid }
+    }
+
+    private func imagePassword(_ source: ImageSource) -> String {
+        if demo { return demoImagePassword ?? "" }
+        return Keychain.load(account: source.keychainAccount).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
+    /// Fetches the alert picture of a message from its image source and stores it. Returns the file.
+    @discardableResult
+    func fetchImage(for m: Message, attempts: Int = 1) async -> URL? {
+        if let file = attachments.file(m.umid) { return file }
+        guard let source = imageSource(for: m), let camera = BlueIris.camera(in: m) else { return nil }
+        let password = imagePassword(source)
+        let agent = api.userAgent
+        let date = m.date
+        return await attachments.fetch(umid: m.umid) {
+            try await BlueIrisClient(source: source, password: password, userAgent: agent)
+                .alertImage(camera: camera, at: date, attempts: attempts)
+        }
+    }
+
+    private final class Once { var done = false }
+
+    /// The task's value, or nil when it takes longer than `seconds` (the task itself keeps running).
+    private static func first(of task: Task<URL?, Never>, within seconds: Double) async -> URL? {
+        let once = Once()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<URL?, Never>) in
+            Task { @MainActor in
+                let value = await task.value
+                if !once.done { once.done = true; continuation.resume(returning: value) }
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                if !once.done { once.done = true; continuation.resume(returning: nil) }
+            }
+        }
+    }
+
+    func hasImagePassword(_ source: ImageSource) -> Bool {
+        demo || Keychain.load(account: source.keychainAccount) != nil
+    }
+
+    func setImagePassword(_ password: String, for source: ImageSource) {
+        guard !demo else { return }
+        if !Keychain.save(Data(password.utf8), account: source.keychainAccount) {
+            lastError = L("Could not save the password in the Keychain.", "Impossible d'enregistrer le mot de passe dans le Trousseau.")
+        }
+    }
+
+    func removeImageSource(_ id: UUID) {
+        guard let source = settings.imageSources.first(where: { $0.id == id }) else { return }
+        if !demo { Keychain.delete(account: source.keychainAccount) }
+        settings.imageSources.removeAll { $0.id == id }
+    }
+
+    /// Tries to log in to an image source. Returns a sentence for the settings window.
+    func testImageSource(_ source: ImageSource) async -> String {
+        do {
+            let client = try BlueIrisClient(source: source, password: imagePassword(source), userAgent: api.userAgent)
+            let (session, name) = try await client.login()
+            await client.logout(session)
+            return name.isEmpty ? L("Connected.", "Connexion réussie.") : L("Connected to “\(name)”.", "Connexion réussie à « \(name) ».")
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    func openAttachment(_ m: Message) {
+        if let file = attachments.file(m.umid) { NSWorkspace.shared.open(file) }
+    }
+
+    func copyAttachment(_ m: Message) {
+        guard let image = attachments.image(m.umid) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects([image])
+    }
+
+    func revealAttachment(_ m: Message) {
+        if let file = attachments.file(m.umid) { NSWorkspace.shared.activateFileViewerSelecting([file]) }
     }
 
     private func raiseAlert(_ m: Message, sound: String?, playSound: Bool = true) {
@@ -566,6 +682,7 @@ final class AppState {
     func delete(ids: Set<Int64>) {
         let ids = ids.filter { $0 > 0 }
         guard !ids.isEmpty else { return }
+        attachments.remove(umids: ids.compactMap { store.message(id: $0)?.umid })
         store.delete(ids: Array(ids))
         notifier.remove(ids: Array(ids))
         reloadKeepingPosition(removed: ids)
@@ -622,6 +739,15 @@ final class AppState {
     /// Back in the Dock, with the regular menu bar.
     func enterForeground() {
         if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
+    }
+
+    func settleAfterLaunch(atLogin: Bool) {
+        let hasWindow = NSApp.windows.contains { $0.isVisible && Self.isStandardWindow($0) }
+        if atLogin, settings.reduceToMenuBar, settings.showMenuBarExtra {
+            reduceToMenuBar()
+        } else if !hasWindow, !Demo.show.hasPrefix("reduce") {
+            showMainWindow()
+        }
     }
 
     /// Closes the windows and leaves the Dock: Tocsin keeps running behind its menu bar icon.

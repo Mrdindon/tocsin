@@ -10,6 +10,7 @@ struct SettingsView: View {
             GeneralSettings().tabItem { Label(L("General", "Général"), systemImage: "gearshape") }.tag("general")
             AlertSettings().tabItem { Label(L("Alerts", "Alertes"), systemImage: "bell.badge") }.tag("alerts")
             RuleSettings().tabItem { Label(L("Rules", "Règles"), systemImage: "list.bullet.rectangle") }.tag("rules")
+            ImageSettings().tabItem { Label("Images", systemImage: "photo") }.tag("images")
             ArchiveSettings().tabItem { Label(L("Archiving", "Archivage"), systemImage: "archivebox") }.tag("archive")
         }
         .frame(width: 620, height: 520)
@@ -275,5 +276,87 @@ private struct ArchiveSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+private struct ImageSettings: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        @Bindable var state = state
+        let apps = state.store.apps()
+        Form {
+            Section {
+                Text(L("Pushover does not deliver image attachments to third-party clients. For camera alerts sent by Blue Iris, Tocsin can fetch the picture of the alert from your own server instead: it reads the camera name in the notification link and asks the server for the alert recorded at that moment.",
+                       "Pushover ne transmet pas les images jointes aux clients tiers. Pour les alertes de caméra envoyées par Blue Iris, Tocsin peut récupérer l'image de l'alerte sur votre propre serveur : il lit le nom de la caméra dans le lien de la notification et demande au serveur l'alerte enregistrée à ce moment-là."))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            ForEach($state.settings.imageSources) { $source in
+                ImageSourceEditor(source: $source, apps: apps)
+            }
+            Section {
+                Button(L("Add a Blue Iris Server", "Ajouter un serveur Blue Iris")) { state.settings.imageSources.append(ImageSource()) }
+                LabeledContent(L("Stored Pictures", "Images conservées"),
+                               value: "\(state.attachments.count), \(ByteCountFormatter.string(fromByteCount: state.attachments.totalSize, countStyle: .file))")
+                Text(L("The server must be reachable from this Mac, and the user needs access to clips. The password is kept in the macOS Keychain. A picture is deleted with its message.",
+                       "Le serveur doit être joignable depuis ce Mac, et l'utilisateur doit avoir accès aux clips. Le mot de passe est conservé dans le Trousseau macOS. Une image est supprimée avec son message."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct ImageSourceEditor: View {
+    @Environment(AppState.self) private var state
+    @Binding var source: ImageSource
+    let apps: [AppInfo]
+    @State private var password = ""
+    @State private var hasPassword = false
+    @State private var testing = false
+    @State private var result: String?
+
+    private func savePassword() {
+        guard !password.isEmpty else { return }
+        state.setImagePassword(password, for: source)
+        hasPassword = state.hasImagePassword(source)
+        password = ""
+    }
+
+    var body: some View {
+        Section(L("Blue Iris Server", "Serveur Blue Iris")) {
+            Toggle(L("Enabled", "Activé"), isOn: $source.enabled)
+            Picker(L("Pushover application", "Application Pushover"), selection: $source.aid) {
+                Text(L("Choose…", "Choisir…")).tag("")
+                ForEach(apps) { Text($0.name).tag($0.aid) }
+                if !source.aid.isEmpty, !apps.contains(where: { $0.aid == source.aid }) {
+                    Text(source.aid).tag(source.aid)
+                }
+            }
+            TextField(L("Server address", "Adresse du serveur"), text: $source.baseURL, prompt: Text(verbatim: "http://192.0.2.10:81"))
+                .autocorrectionDisabled()
+            TextField(L("User", "Utilisateur"), text: $source.username).autocorrectionDisabled()
+            SecureField(L("Password", "Mot de passe"), text: $password,
+                        prompt: Text(hasPassword ? L("Saved in the Keychain", "Enregistré dans le Trousseau") : ""))
+                .onSubmit { savePassword() }
+            HStack {
+                Button(L("Test Connection", "Tester la connexion")) {
+                    savePassword()
+                    testing = true
+                    result = nil
+                    let current = source
+                    Task {
+                        result = await state.testImageSource(current)
+                        testing = false
+                    }
+                }
+                .disabled(testing || BlueIris.base(source.baseURL) == nil)
+                if testing { ProgressView().controlSize(.small) }
+                if let result { Text(result).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                Spacer()
+                Button(L("Remove", "Supprimer"), role: .destructive) { state.removeImageSource(source.id) }
+            }
+        }
+        .onAppear { hasPassword = state.hasImagePassword(source) }
     }
 }

@@ -6,7 +6,7 @@ See `README.md` for context. This file only holds what guides Claude's work.
 - Target: macOS 14+, Swift 6 in language mode 5 (`swift-tools-version:5.10`), Command Line Tools only (no Xcode, so no `xcodebuild` and no XCTest).
 - Build / test: `swift build --scratch-path ~/Library/Caches/Tocsin-build`, then `~/Library/Caches/Tocsin-build/debug/tocsin-selftest`.
 - App: `scripts/build-app.sh` (assembles `~/Library/Caches/Tocsin-build/Tocsin.app`), `scripts/build-app.sh install` (copies it to `/Applications`).
-- Visual check without an account: run the bundle's binary with `--demo` and, if needed, `TOCSIN_DEMO_SHOW=settings:general|alerts|rules|archive` or `alert`; force a language with `-AppleLanguages "(en)"` or `"(fr)"`; capture the window with `screencapture -l <id>`.
+- Visual check without an account: run the bundle's binary with `--demo` and, if needed, `TOCSIN_DEMO_SHOW=settings:general|alerts|rules|images|archive`, `alert` or `image`; force a language with `-AppleLanguages "(en)"` or `"(fr)"`; capture the window with `screencapture -l <id>`. Pick the window by the process id of the instance you started: the user's own Tocsin may be running, and its window must not be captured.
 - Always pass `--scratch-path` outside the project: the project folder may be synced (cloud), and a local `.build` would be too.
 - After adding a source folder, run `touch Package.swift`: SwiftPM otherwise keeps the old target list.
 
@@ -18,6 +18,7 @@ See `README.md` for context. This file only holds what guides Claude's work.
 - API reference: https://pushover.net/api/client (re-read it before touching `PushoverAPI.swift` or the WebSocket loop in `AppState`).
 
 ## Do not
+- Do not run the app without `--demo` for a test: a real session in the Keychain would be used, and messages confirmed to Pushover are deleted from its servers. Database and network code is tested through `tocsin-selftest` or a local mock server (`TOCSIN_DEMO_BI="address|user|password"` points demo mode at one).
 - Public repository: never commit anything that describes a real infrastructure (host names, addresses, domains, names of personal services). Examples, tests and demo mode only use made-up data (`example.com`, `192.0.2.x`).
 - Never commit secrets. The session lives in the Keychain, never in a file or a log.
 - Do not attempt a real connection to Pushover without an explicit request: every registration creates a device on the account.

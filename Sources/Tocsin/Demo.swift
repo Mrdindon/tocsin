@@ -1,10 +1,10 @@
-import Foundation
+import AppKit
 import TocsinCore
 
 /// Made-up data for demo mode (`--demo`): no connection, temporary database.
 enum Demo {
     /// Screen to open right away in demo mode, for screenshots and visual checks:
-    /// `TOCSIN_DEMO_SHOW=settings:general|alerts|rules|archive` or `alert`.
+    /// `TOCSIN_DEMO_SHOW=settings:general|alerts|rules|images|archive`, `alert` or `image`.
     static let show = ProcessInfo.processInfo.environment["TOCSIN_DEMO_SHOW"] ?? ""
 
     static func rules() -> [AlertRule] {
@@ -22,6 +22,44 @@ enum Demo {
         smoke.action = .insist
         smoke.sound = "siren"
         return [backup, smoke]
+    }
+
+    /// A made-up Blue Iris server for the demo camera application.
+    static func imageSource() -> ImageSource {
+        var source = ImageSource()
+        source.aid = "cam"
+        source.baseURL = "http://192.0.2.10:81"
+        source.username = "viewer"
+        return source
+    }
+
+    /// Draws a stand-in picture for the demo camera alerts (no server is contacted).
+    @MainActor
+    static func seedPictures(store: MessageStore, attachments: AttachmentStore) {
+        var query = MessageQuery()
+        query.aid = "cam"
+        for m in store.fetch(query) where BlueIris.camera(in: m) != nil && attachments.file(m.umid) == nil {
+            let size = NSSize(width: 1280, height: 720)
+            let image = NSImage(size: size, flipped: false) { rect in
+                NSGradient(colors: [NSColor(calibratedRed: 0.16, green: 0.22, blue: 0.30, alpha: 1),
+                                    NSColor(calibratedRed: 0.42, green: 0.50, blue: 0.56, alpha: 1)])?.draw(in: rect, angle: 90)
+                NSColor(calibratedWhite: 0.12, alpha: 1).setFill()
+                NSRect(x: 0, y: 0, width: rect.width, height: 150).fill()
+                NSColor.systemYellow.setStroke()
+                let box = NSBezierPath(rect: NSRect(x: 520, y: 170, width: 200, height: 400))
+                box.lineWidth = 5
+                box.stroke()
+                let label = L("person 86%", "personne 86 %") as NSString
+                label.draw(at: NSPoint(x: 524, y: 578), withAttributes: [
+                    .font: NSFont.boldSystemFont(ofSize: 30), .foregroundColor: NSColor.systemYellow])
+                (L("Demo picture · front door", "Image de démonstration · entrée") as NSString).draw(at: NSPoint(x: 36, y: 56), withAttributes: [
+                    .font: NSFont.monospacedSystemFont(ofSize: 34, weight: .medium), .foregroundColor: NSColor.white])
+                return true
+            }
+            guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+                  let jpeg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else { continue }
+            attachments.save(jpeg, umid: m.umid)
+        }
     }
 
     static func seed(store: MessageStore, archiver: Archiver) {
@@ -52,7 +90,8 @@ enum Demo {
                 urlTitle: L("Open the dashboard", "Ouvrir le tableau de bord")),
             add(cameras, "cam", L("Motion: front door", "Mouvement : entrée"),
                 L("Person detected at the front door.\nClip: https://example.com/clips/front-door-1842.mp4",
-                  "Personne détectée à l'entrée.\nClip : https://example.com/clips/front-door-1842.mp4"), hoursAgo: 0.6),
+                  "Personne détectée à l'entrée.\nClip : https://example.com/clips/front-door-1842.mp4"), hoursAgo: 0.6,
+                url: "blueiris://?camera=FrontDoor&alerts", urlTitle: L("Stream", "Flux vidéo")),
             add(backups, "backup", L("Backup finished", "Sauvegarde terminée"),
                 L("<b>Nightly backup</b>: 12 folders copied in 14 min, <font color=\"green\">no errors</font>.<br>Report: <a href=\"https://example.com/backups/report\">full log</a>",
                   "<b>Sauvegarde nocturne</b> : 12 dossiers copiés en 14 min, <font color=\"green\">aucune erreur</font>.<br>Rapport : <a href=\"https://example.com/backups/report\">journal complet</a>"),

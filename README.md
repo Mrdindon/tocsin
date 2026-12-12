@@ -6,7 +6,7 @@
 
 | | |
 |---|---|
-| **Status** | early release (0.3.1, 2026-12-12): interface checked in demo mode, **live connection to Pushover not yet battle-tested** |
+| **Status** | early release (0.4.0, 2026-12-12): interface checked in demo mode, **live connection to Pushover not yet battle-tested** |
 | **Target** | macOS 14 or later (Apple Silicon or Intel) |
 | **Languages** | English and French (follows the system, or forced in Settings) |
 | **Tech** | Swift 6 / SwiftUI, SwiftPM, system SQLite and zlib (no external dependency) |
@@ -37,6 +37,9 @@ applications, list, detail). A *tocsin* is the bell that used to be rung to warn
   Do Not Disturb schedule, temporary pause, Pushover sounds.
 - **Emergencies (priority 2)**: floating window until acknowledged; the acknowledgment is sent to Pushover
   (which stops the reminders on every device). Mute, pause and Do Not Disturb never block them.
+- **Camera pictures (Blue Iris)**: Pushover does not hand image attachments to third-party clients, so
+  Tocsin can fetch the picture of the alert from your own Blue Iris server instead and show it in the
+  message and in the banner (see [Camera pictures](#camera-pictures-blue-iris)).
 - **Menu bar**: unread counter, latest messages, alert pause. Closing or minimizing the window reduces Tocsin to its menu
   bar icon: it leaves the Dock and keeps receiving notifications (can be turned off in Settings).
 
@@ -90,14 +93,41 @@ When a message arrives, in order:
 
 An unacknowledged emergency goes through steps 2, 4 and 5 untouched. Only a rule written for it can silence it.
 
+## Camera pictures (Blue Iris)
+
+Blue Iris notifications carry a link such as `blueiris://?camera=FrontDoor&alerts`. In Settings → Images,
+add your server (address, user, password) and pick the Pushover application it sends with. For each of
+its messages, Tocsin then:
+
+1. reads the camera name in the link;
+2. logs in to the server's JSON interface and asks for that camera's alerts around the time of the
+   notification (`alertlist`);
+3. downloads the picture saved for the closest alert (`/alerts/@record`, high definition when available).
+
+If no alert is close enough (3 minutes before to 1 minute after), no picture is shown rather than a wrong
+one. Pictures are stored in `attachments/` in the data folder and deleted with their message. The server
+must be reachable from the Mac, and the user needs access to clips; a dedicated, non-administrator user is
+a good idea. Messages received before the server was set up get their picture when they are opened, as
+long as the server still has the alert.
+
+To try a server from the command line:
+
+```sh
+TOCSIN_BI_PASSWORD=… ~/Library/Caches/Tocsin-build/debug/tocsin-selftest \
+  --blueiris http://192.0.2.10:81 viewer FrontDoor 1797112057 /tmp/alert.jpg
+```
+
 ## Data and privacy
 
 - Everything stays on the Mac: `~/Library/Application Support/Tocsin/` (`tocsin.sqlite`, `Archives/`,
-  `icons/`, `sounds/`). The `TOCSIN_HOME` variable points to another folder.
+  `icons/`, `sounds/`, `attachments/`). The `TOCSIN_HOME` variable points to another folder.
 - The password is used once, sent to `api.pushover.net`, and is not kept. The session token goes into the
   macOS Keychain (service `com.github.mrdindon.tocsin`).
-- Tocsin only talks to Pushover's servers (`api.pushover.net`, `client.pushover.net`). No telemetry, no
-  other service.
+- Tocsin only talks to Pushover's servers (`api.pushover.net`, `client.pushover.net`) and, if you set one
+  up, to your own image server. No telemetry, no other service.
+- An image server's password is kept in the Keychain and never sent as is: the login is a challenge
+  answered with a hash. Plain `http://` addresses are allowed, since such servers usually sit on the local
+  network; macOS may ask once for permission to reach devices on the local network.
 - Reading an archive without the app: `zcat Archives/2026-05.jsonl.gz | jq .`
 
 ## Known limitations
@@ -109,8 +139,9 @@ An unacknowledged emergency goes through steps 2, 4 and 5 untouched. Only a rule
   but has not been battle-tested on real accounts yet. Feedback is welcome.
 - The signature is local: after a rebuild, macOS may ask again for Keychain access and notification
   permission.
-- **Image attachments are not shown.** The Open Client API does not document any way to download them, and
-  Pushover has said it does not plan to add one; only the official apps receive images.
+- **Pushover image attachments are not available.** The Open Client API has no way to download them
+  (a received message carries no attachment field). Only pictures that can be fetched from a Blue Iris
+  server are shown; that path is checked against a test server, feedback from real ones is welcome.
 - Read state is not synced between devices (not exposed by the Open Client API).
 
 ## Layout
@@ -118,7 +149,7 @@ An unacknowledged emergency goes through steps 2, 4 and 5 untouched. Only a rule
 | Path | Role |
 |---|---|
 | `Package.swift` | SwiftPM package: `TocsinCore` library, `Tocsin` app, `tocsin-selftest` tests. |
-| `Sources/TocsinCore/` | UI-free core: `MessageStore` (SQLite), `Archiver` and `Gzip` (monthly archives), `Alerts` (rules and alert decision), `MessageText` (HTML and links), `Exporter`, `PushoverAPI` and `Keychain`, `Lang` (English/French texts). |
+| `Sources/TocsinCore/` | UI-free core: `MessageStore` (SQLite), `Archiver` and `Gzip` (monthly archives), `Alerts` (rules and alert decision), `MessageText` (HTML and links), `Exporter`, `PushoverAPI` and `Keychain`, `ImageSource` (Blue Iris pictures), `Lang` (English/French texts). |
 | `Sources/Tocsin/` | SwiftUI app: `AppState` (sync, WebSocket, actions), `Services` (banners, sounds, icons), views, demo data. |
 | `Sources/tocsin-selftest/` | Executable tests for the core (XCTest is not shipped with the Command Line Tools alone). |
 | `scripts/build-app.sh` | Builds, assembles `Tocsin.app` (icon, `Info.plist`, ad hoc signature), installs on request. |
@@ -129,12 +160,12 @@ An unacknowledged emergency goes through steps 2, 4 and 5 untouched. Only a rule
 
 ```sh
 swift build --scratch-path ~/Library/Caches/Tocsin-build
-~/Library/Caches/Tocsin-build/debug/tocsin-selftest        # 96 checks on the core
+~/Library/Caches/Tocsin-build/debug/tocsin-selftest        # 113 checks on the core
 ```
 
 All testable logic lives in `TocsinCore`, without SwiftUI or AppKit, and gets a check in
 `Sources/tocsin-selftest/main.swift`. To inspect a window without an account, run the binary with
-`--demo` and `TOCSIN_DEMO_SHOW=settings:general|alerts|rules|archive` or `alert`; add
+`--demo` and `TOCSIN_DEMO_SHOW=settings:general|alerts|rules|images|archive`, `alert` or `image`; add
 `-AppleLanguages "(fr)"` or `"(en)"` to force a language.
 
 Every user-facing string is written inline in both languages: `L("English", "Français")`.
@@ -145,6 +176,8 @@ user's own computer.
 
 ## History
 
+- 2026-12-12, 0.4.0: alert pictures fetched from a Blue Iris server; Tocsin always shows its window when
+  opened by hand and starts reduced when opened at login.
 - 2026-12-12, 0.3.1: minimizing the window also reduces to the menu bar; the raw data of each received
   message is kept in the database (context menu → Copy Raw Data) to help diagnose undocumented fields.
 - 2026-12-12, 0.3.0: reduce to the menu bar when the window is closed (or with ⇧⌘M).
