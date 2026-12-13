@@ -17,7 +17,8 @@ public struct ImageSource: Codable, Identifiable, Equatable, Sendable {
     public init() {}
 
     public var keychainAccount: String { "imagesource-\(id.uuidString)" }
-    public var isUsable: Bool { enabled && !aid.isEmpty && BlueIris.base(baseURL) != nil }
+    /// An empty `aid` means: any application whose message carries a Blue Iris link.
+    public var isUsable: Bool { enabled && BlueIris.base(baseURL) != nil }
 }
 
 public enum BlueIrisError: Error, LocalizedError, Equatable {
@@ -79,16 +80,28 @@ public enum BlueIris {
     /// database locator (`@record.ext`). Nothing when no alert is close enough: better no picture
     /// than the wrong one.
     public static func pickAlert(_ list: [[String: Any]], camera: String, near date: Int64) -> String? {
-        var best: (path: String, distance: Int64)?
+        pickAlertEntry(list, camera: camera, near: date)?["path"] as? String
+    }
+
+    /// Milliseconds between the start of an alert and the moment it was triggered (0 when unknown).
+    public static func triggerDelay(_ entry: [String: Any]) -> Int64 {
+        guard let start = (entry["offset"] as? NSNumber)?.int64Value,
+              let trigger = (entry["triggeroffset"] as? NSNumber)?.int64Value, trigger > start else { return 0 }
+        return min(trigger - start, 60_000)
+    }
+
+    /// Same choice as `pickAlert`, returning the whole entry.
+    public static func pickAlertEntry(_ list: [[String: Any]], camera: String, near date: Int64) -> [String: Any]? {
+        var best: (entry: [String: Any], distance: Int64)?
         for entry in list {
             guard let path = entry["path"] as? String, !path.isEmpty,
                   let when = (entry["date"] as? NSNumber)?.int64Value else { continue }
             if let cam = entry["camera"] as? String, cam.caseInsensitiveCompare(camera) != .orderedSame { continue }
             guard when >= date - secondsBefore, when <= date + secondsAfter else { continue }
             let distance = abs(when - date)
-            if best == nil || distance < best!.distance { best = (path, distance) }
+            if best == nil || distance < best!.distance { best = (entry, distance) }
         }
-        return best?.path
+        return best?.entry
     }
 
     public static func isImage(_ data: Data) -> Bool {
@@ -153,11 +166,19 @@ public final class BlueIrisClient: @unchecked Sendable {
     }
 
     private func picture(_ path: String, session: String, full: Bool) async throws -> Data {
+        try await get("/alerts/", path, session: session, query: (full ? "?fulljpeg&session=" : "?session=") + session)
+    }
+
+    /// The frame of the recording at the moment of the alert: full size, unlike the saved thumbnail.
+    private func frame(_ path: String, session: String, at ms: Int64) async throws -> Data {
+        try await get("/file/clips/", path, session: session, query: "?time=\(ms)&session=" + session)
+    }
+
+    private func get(_ folder: String, _ path: String, session: String, query: String) async throws -> Data {
         var allowed = CharacterSet.urlPathAllowed
         allowed.remove(charactersIn: "?&#")
         let name = path.addingPercentEncoding(withAllowedCharacters: allowed) ?? path
-        let query = (full ? "?fulljpeg&session=" : "?session=") + session
-        guard let url = URL(string: base.absoluteString + "/alerts/" + name + query) else { throw BlueIrisError.noAlert }
+        guard let url = URL(string: base.absoluteString + folder + name + query) else { throw BlueIrisError.noAlert }
         var req = URLRequest(url: url)
         req.setValue("session=\(session)", forHTTPHeaderField: "Cookie")
         do {
@@ -176,22 +197,27 @@ public final class BlueIrisClient: @unchecked Sendable {
     public func alertImage(camera: String, at date: Int64, attempts: Int = 1) async throws -> Data {
         let (session, _) = try await login()
         do {
-            var path: String?
+            var entry: [String: Any]?
             for attempt in 0..<max(1, attempts) {
                 if attempt > 0 { try? await Task.sleep(nanoseconds: 2_000_000_000) }
                 let answer = try await json(["cmd": "alertlist", "session": session, "camera": camera,
                                              "startdate": date - BlueIris.secondsBefore - 60,
                                              "enddate": date + BlueIris.secondsAfter + 60])
-                path = BlueIris.pickAlert((answer["data"] as? [[String: Any]]) ?? [], camera: camera, near: date)
-                if path != nil { break }
+                entry = BlueIris.pickAlertEntry((answer["data"] as? [[String: Any]]) ?? [], camera: camera, near: date)
+                if entry != nil { break }
             }
-            guard let path else { throw BlueIrisError.noAlert }
+            guard let entry, let path = entry["path"] as? String else { throw BlueIrisError.noAlert }
             let data: Data
             do {
                 // The high-definition picture, when the server kept one.
                 data = try await picture(path, session: session, full: true)
             } catch BlueIrisError.notAnImage {
-                data = try await picture(path, session: session, full: false)
+                // Otherwise the frame of the recording, and as a last resort the small thumbnail.
+                do {
+                    data = try await frame(path, session: session, at: BlueIris.triggerDelay(entry))
+                } catch BlueIrisError.notAnImage {
+                    data = try await picture(path, session: session, full: false)
+                }
             }
             await logout(session)
             return data

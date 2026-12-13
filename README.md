@@ -6,7 +6,7 @@
 
 | | |
 |---|---|
-| **Status** | early release (0.4.0, 2026-12-12): interface checked in demo mode, **live connection to Pushover not yet battle-tested** |
+| **Status** | early release (0.4.1, 2026-12-12): interface checked in demo mode, **live connection to Pushover not yet battle-tested** |
 | **Target** | macOS 14 or later (Apple Silicon or Intel) |
 | **Languages** | English and French (follows the system, or forced in Settings) |
 | **Tech** | Swift 6 / SwiftUI, SwiftPM, system SQLite and zlib (no external dependency) |
@@ -96,8 +96,8 @@ An unacknowledged emergency goes through steps 2, 4 and 5 untouched. Only a rule
 ## Camera pictures (Blue Iris)
 
 Blue Iris notifications carry a link such as `blueiris://?camera=FrontDoor&alerts`. In Settings → Images,
-add your server (address, user, password) and pick the Pushover application it sends with. For each of
-its messages, Tocsin then:
+add your server (address, user, password). You may pick the Pushover application it sends with; left on
+"Any", every message carrying such a link is served. For each of these messages, Tocsin then:
 
 1. reads the camera name in the link;
 2. logs in to the server's JSON interface and asks for that camera's alerts around the time of the
@@ -160,7 +160,7 @@ TOCSIN_BI_PASSWORD=… ~/Library/Caches/Tocsin-build/debug/tocsin-selftest \
 
 ```sh
 swift build --scratch-path ~/Library/Caches/Tocsin-build
-~/Library/Caches/Tocsin-build/debug/tocsin-selftest        # 113 checks on the core
+~/Library/Caches/Tocsin-build/debug/tocsin-selftest        # 115 checks on the core
 ```
 
 All testable logic lives in `TocsinCore`, without SwiftUI or AppKit, and gets a check in
@@ -176,6 +176,9 @@ user's own computer.
 
 ## History
 
+- 2026-12-12, 0.4.1: an image server with no application chosen serves every message with a Blue Iris
+  link (it was silently ignored); when the server keeps no high-definition alert picture, the frame of
+  the recording is used instead of the small thumbnail.
 - 2026-12-12, 0.4.0: alert pictures fetched from a Blue Iris server; Tocsin always shows its window when
   opened by hand and starts reduced when opened at login.
 - 2026-12-12, 0.3.1: minimizing the window also reduces to the menu bar; the raw data of each received

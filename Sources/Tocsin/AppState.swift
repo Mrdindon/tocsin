@@ -30,7 +30,7 @@ struct DaySection: Identifiable {
 @MainActor @Observable
 final class AppState {
     static let shared = AppState()
-    static let version = "0.4.0"
+    static let version = "0.4.1"
     static let listLimit = 3000
 
     let demo: Bool
@@ -388,7 +388,8 @@ final class AppState {
     /// The server to ask for this message's picture, when one is configured for its application.
     func imageSource(for m: Message) -> ImageSource? {
         guard BlueIris.camera(in: m) != nil else { return nil }
-        return settings.imageSources.first { $0.isUsable && $0.aid == m.aid }
+        let usable = settings.imageSources.filter(\.isUsable)
+        return usable.first { $0.aid == m.aid } ?? usable.first { $0.aid.isEmpty }
     }
 
     private func imagePassword(_ source: ImageSource) -> String {

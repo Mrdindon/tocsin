@@ -327,7 +327,7 @@ private struct ImageSourceEditor: View {
         Section(L("Blue Iris Server", "Serveur Blue Iris")) {
             Toggle(L("Enabled", "Activé"), isOn: $source.enabled)
             Picker(L("Pushover application", "Application Pushover"), selection: $source.aid) {
-                Text(L("Choose…", "Choisir…")).tag("")
+                Text(L("Any (messages with a Blue Iris link)", "Toutes (messages avec un lien Blue Iris)")).tag("")
                 ForEach(apps) { Text($0.name).tag($0.aid) }
                 if !source.aid.isEmpty, !apps.contains(where: { $0.aid == source.aid }) {
                     Text(source.aid).tag(source.aid)

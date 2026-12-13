@@ -314,12 +314,15 @@ do {
     check(BlueIris.pickAlert(list, camera: "Porch", near: 1_000_900) == nil, "alert picked: none when too far")
     check(BlueIris.pickAlert(list, camera: "Porch", near: 1_000_450) == "@300.bvr", "alert picked: slightly after the notification")
     check(BlueIris.pickAlert([], camera: "Porch", near: 1) == nil, "alert picked: empty list")
+    check(BlueIris.triggerDelay(["offset": 1000, "triggeroffset": 3000]) == 2000 && BlueIris.triggerDelay(["offset": 5]) == 0, "moment of the alert in its recording")
     check(BlueIris.isImage(Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00])) && !BlueIris.isImage(Data("<html>".utf8)), "picture recognised")
 
     var source = ImageSource()
     check(!source.isUsable, "image source: incomplete")
-    source.aid = "cam"; source.baseURL = "192.0.2.10:81"
-    check(source.isUsable, "image source: usable")
+    source.baseURL = "192.0.2.10:81"
+    check(source.isUsable, "image source: usable for any application")
+    source.aid = "cam"
+    check(source.isUsable, "image source: usable for one application")
     var settings = AppSettings()
     settings.imageSources = [source]
     let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
