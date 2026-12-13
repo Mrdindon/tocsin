@@ -315,6 +315,8 @@ do {
     check(BlueIris.pickAlert(list, camera: "Porch", near: 1_000_450) == "@300.bvr", "alert picked: slightly after the notification")
     check(BlueIris.pickAlert([], camera: "Porch", near: 1) == nil, "alert picked: empty list")
     check(BlueIris.triggerDelay(["offset": 1000, "triggeroffset": 3000]) == 2000 && BlueIris.triggerDelay(["offset": 5]) == 0, "moment of the alert in its recording")
+    check(BlueIris.eventURL(base: "192.0.2.10:81", path: "@4242.bvr")?.absoluteString == "http://192.0.2.10:81/ui3.htm?rec=4242&maximize=1", "address of an alert's recording")
+    check(BlueIris.eventURL(base: "192.0.2.10", path: "@42&x=1") == nil && BlueIris.eventURL(base: "192.0.2.10", path: "") == nil, "address of a recording: odd record rejected")
     check(BlueIris.isImage(Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00])) && !BlueIris.isImage(Data("<html>".utf8)), "picture recognised")
 
     var source = ImageSource()
@@ -344,6 +346,8 @@ if arguments.count >= 6, arguments[1] == "--blueiris" {
             let data = try await client.alertImage(camera: arguments[4], at: Int64(arguments[5]) ?? 0)
             if arguments.count > 6 { try data.write(to: URL(fileURLWithPath: arguments[6])) }
             print("Blue Iris: picture received, \(data.count) bytes")
+            let record = try await client.alertRecord(camera: arguments[4], at: Int64(arguments[5]) ?? 0)
+            print("Blue Iris: recording at \(BlueIris.eventURL(base: source.baseURL, path: record)?.absoluteString ?? "?")")
         } catch {
             print("Blue Iris: \(error.localizedDescription)")
             failures += 1

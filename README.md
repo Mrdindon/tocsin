@@ -6,7 +6,7 @@
 
 | | |
 |---|---|
-| **Status** | early release (0.4.1, 2026-12-12): interface checked in demo mode, **live connection to Pushover not yet battle-tested** |
+| **Status** | early release (0.5.0, 2026-12-12): interface checked in demo mode, **live connection to Pushover not yet battle-tested** |
 | **Target** | macOS 14 or later (Apple Silicon or Intel) |
 | **Languages** | English and French (follows the system, or forced in Settings) |
 | **Tech** | Swift 6 / SwiftUI, SwiftPM, system SQLite and zlib (no external dependency) |
@@ -110,6 +110,10 @@ must be reachable from the Mac, and the user needs access to clips; a dedicated,
 a good idea. Messages received before the server was set up get their picture when they are opened, as
 long as the server still has the alert.
 
+The `blueiris://` link itself only leads to the camera's latest recording. For these messages, opening
+the link looks up the same alert again and opens its own recording in the server's web interface
+(`/ui3.htm?rec=<record>`) in your browser; if the alert is not found, the original link is opened.
+
 To try a server from the command line:
 
 ```sh
@@ -160,7 +164,7 @@ TOCSIN_BI_PASSWORD=… ~/Library/Caches/Tocsin-build/debug/tocsin-selftest \
 
 ```sh
 swift build --scratch-path ~/Library/Caches/Tocsin-build
-~/Library/Caches/Tocsin-build/debug/tocsin-selftest        # 115 checks on the core
+~/Library/Caches/Tocsin-build/debug/tocsin-selftest        # 117 checks on the core
 ```
 
 All testable logic lives in `TocsinCore`, without SwiftUI or AppKit, and gets a check in
@@ -176,6 +180,8 @@ user's own computer.
 
 ## History
 
+- 2026-12-12, 0.5.0: a Blue Iris link opens the recording of the message's own alert in the server's web
+  interface, instead of the camera's latest recording.
 - 2026-12-12, 0.4.1: an image server with no application chosen serves every message with a Blue Iris
   link (it was silently ignored); when the server keeps no high-definition alert picture, the frame of
   the recording is used instead of the small thumbnail.

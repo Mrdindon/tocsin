@@ -30,7 +30,7 @@ struct DaySection: Identifiable {
 @MainActor @Observable
 final class AppState {
     static let shared = AppState()
-    static let version = "0.4.1"
+    static let version = "0.5.0"
     static let listLimit = 3000
 
     let demo: Bool
@@ -780,7 +780,7 @@ final class AppState {
             setArchived(true, ids: [id])
         case "open":
             setRead(true, ids: [id])
-            if let m = store.message(id: id), let link = MessageText.links(in: m).first { open(link.url) }
+            if let m = store.message(id: id), let link = MessageText.links(in: m).first { open(link.url, of: m) }
         default: reveal(id)
         }
     }
@@ -805,9 +805,32 @@ final class AppState {
         }
     }
 
+    /// Opens a link of a message. A Blue Iris link only leads to the camera's latest recording:
+    /// when the message has an image server, the recording of its own alert is opened instead,
+    /// in the server's web interface.
+    func open(_ url: URL, of m: Message?) {
+        guard let m, url.scheme?.lowercased() == "blueiris", !demo,
+              let source = imageSource(for: m), let camera = BlueIris.camera(in: m) else { return open(url) }
+        let password = imagePassword(source)
+        let agent = api.userAgent
+        let date = m.date
+        Task { @MainActor in
+            do {
+                let record = try await BlueIrisClient(source: source, password: password, userAgent: agent)
+                    .alertRecord(camera: camera, at: date)
+                guard let event = BlueIris.eventURL(base: source.baseURL, path: record) else { throw BlueIrisError.noAlert }
+                open(event)
+            } catch {
+                lastError = L("Recording of this alert not found (\(error.localizedDescription)); opening the camera instead.",
+                              "Enregistrement de cette alerte introuvable (\(error.localizedDescription)) ; ouverture de la caméra.")
+                open(url)
+            }
+        }
+    }
+
     func openFirstLink(ids: Set<Int64>) {
         guard let m = messages.first(where: { ids.contains($0.id) }), let link = MessageText.links(in: m).first else { return }
-        open(link.url)
+        open(link.url, of: m)
     }
 
     func copy(_ text: String) {

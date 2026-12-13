@@ -278,7 +278,7 @@ struct MessageContextMenu: View {
         if let first = targets.first, targets.count == 1 {
             let links = MessageText.links(in: first)
             ForEach(links.prefix(5)) { link in
-                Button(L("Open \(link.title ?? link.url.host ?? link.url.absoluteString)", "Ouvrir \(link.title ?? link.url.host ?? link.url.absoluteString)")) { state.open(link.url) }
+                Button(L("Open \(link.title ?? link.url.host ?? link.url.absoluteString)", "Ouvrir \(link.title ?? link.url.host ?? link.url.absoluteString)")) { state.open(link.url, of: first) }
             }
             if let link = links.first {
                 Button(L("Copy Link", "Copier le lien")) { state.copy(link.url.absoluteString) }
@@ -395,7 +395,7 @@ struct MessageDetail: View {
                 if !links.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(links.count == 1 ? L("Link", "Lien") : L("Links (\(links.count))", "Liens (\(links.count))")).font(.headline)
-                        ForEach(links) { link in LinkRow(link: link) }
+                        ForEach(links) { link in LinkRow(link: link, message: m) }
                     }
                 }
             }
@@ -457,6 +457,7 @@ struct MessageDetail: View {
 struct LinkRow: View {
     @Environment(AppState.self) private var state
     let link: LinkItem
+    var message: Message?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -469,7 +470,7 @@ struct LinkRow: View {
                     .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
             }
             Spacer()
-            Button(L("Open", "Ouvrir")) { state.open(link.url) }
+            Button(L("Open", "Ouvrir")) { state.open(link.url, of: message) }
             Button { state.copy(link.url.absoluteString) } label: { Image(systemName: "doc.on.doc") }
                 .help(L("Copy address", "Copier l'adresse"))
         }

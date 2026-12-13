@@ -268,7 +268,7 @@ struct AlertPanelView: View {
                         Text(MessageText.plainText(m)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         HStack {
                             ForEach(MessageText.links(in: m).prefix(2)) { link in
-                                Button(link.title ?? link.url.host ?? L("Open Link", "Ouvrir le lien")) { state.open(link.url) }
+                                Button(link.title ?? link.url.host ?? L("Open Link", "Ouvrir le lien")) { state.open(link.url, of: m) }
                             }
                             Spacer()
                             Button(m.needsAck ? L("Acknowledge", "Acquitter") : L("Close", "Fermer")) { state.dismissAlert(m) }

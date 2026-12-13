@@ -104,6 +104,15 @@ public enum BlueIris {
         return best?.entry
     }
 
+    /// Address of the server's web interface opened on one alert (`path` is its `@record.ext`).
+    public static func eventURL(base: String, path: String) -> URL? {
+        guard let base = BlueIris.base(base) else { return nil }
+        var record = path.hasPrefix("@") ? String(path.dropFirst()) : path
+        if let dot = record.firstIndex(of: ".") { record = String(record[..<dot]) }
+        guard !record.isEmpty, record.allSatisfy({ $0.isLetter || $0.isNumber }) else { return nil }
+        return URL(string: base.absoluteString + "/ui3.htm?rec=\(record)&maximize=1")
+    }
+
     public static func isImage(_ data: Data) -> Bool {
         let b = [UInt8](data.prefix(4))
         guard b.count == 4 else { return false }
@@ -190,6 +199,19 @@ public final class BlueIrisClient: @unchecked Sendable {
         } catch {
             throw BlueIrisError.unreachable(error.localizedDescription)
         }
+    }
+
+    /// The record (`@record.ext`) of the alert of `camera` around `date`.
+    public func alertRecord(camera: String, at date: Int64) async throws -> String {
+        let (session, _) = try await login()
+        let answer = try? await json(["cmd": "alertlist", "session": session, "camera": camera,
+                                      "startdate": date - BlueIris.secondsBefore - 60,
+                                      "enddate": date + BlueIris.secondsAfter + 60])
+        await logout(session)
+        guard let path = BlueIris.pickAlert((answer?["data"] as? [[String: Any]]) ?? [], camera: camera, near: date) else {
+            throw BlueIrisError.noAlert
+        }
+        return path
     }
 
     /// The picture saved for the alert of `camera` around `date`.
